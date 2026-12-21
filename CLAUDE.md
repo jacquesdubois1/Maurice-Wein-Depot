@@ -411,6 +411,13 @@ App aus Antworten und Störungen macht – nicht, wie gut die KI liest, und nich
 Storage. Sobald es einen Schlüssel und ein Supabase-Projekt gibt: einmal mit echten Etiketten
 durchgehen (Prompt, Schema, Dauer, Kosten) und hier nachtragen.
 
+Erster Lauf beim Auftraggeber (21.12.2026, Vercel + echtes Supabase + echtes Gemini): Login,
+Foto-Upload und Anzeige des Fotos funktionieren. Der Scan wurde von Gemini mit HTTP 400 abgelehnt
+(«schema produces a constraint that has too many states for serving») – Ursache `maxItems` im
+Antwort-Schema. Seither stehen in den Schemas keine Grenzen mehr (`lib/ai-prompts.ts`, mit Test).
+**Ob der Scan damit durchläuft, ist noch nicht bestätigt.** Der Grund einer Ablehnung steht jeweils
+im Vercel-Log unter `/api/scan` («KI-Aufruf abgelehnt …»).
+
 **Ablauf beim Erfassen** (`components/wine/scan-steps.tsx`, `use-label-scan.ts`, `wine-form.tsx`)
 
 - «Wein erfassen» beginnt mit drei Knöpfen: «Etikett fotografieren» (Hauptknopf, Kamera hinten),

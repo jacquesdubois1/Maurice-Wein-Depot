@@ -118,3 +118,14 @@ describe("Frage nach dem Glas (SPEC §7)", () => {
     }
   });
 });
+
+describe("Schemas bleiben klein genug für Gemini", () => {
+  // Die echte API lehnte ein Schema mit `maxItems: 20` ab («too many states for
+  // serving»). Grenzen gehören in die Anweisung und in die Prüfung der Antwort.
+  it("keine Grenzen für Listen und Zahlen", () => {
+    const bounds = /"(maxItems|minItems|minimum|maximum|exclusiveMinimum|exclusiveMaximum)"/;
+    for (const schema of [SCAN_SCHEMA, INFO_SCHEMA, GLASS_SCHEMA]) {
+      expect(JSON.stringify(schema)).not.toMatch(bounds);
+    }
+  });
+});

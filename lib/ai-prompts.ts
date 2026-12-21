@@ -8,6 +8,12 @@ import { MAX_SCANNED_WINES } from "@/lib/scan";
 
 type Schema = Record<string, unknown>;
 
+// Die Schemas bleiben bewusst ohne Grenzen (`maxItems`, `minimum`, …): Gemini baut aus dem
+// Schema einen Automaten, und jede Grenze vervielfacht dessen Zustände. Mit `maxItems: 20`
+// auf der Liste der Weine lehnte die echte API den Aufruf ab («too many states for
+// serving», 21.12.2026). Grenzen stehen darum in der Anweisung und werden beim Lesen der
+// Antwort durchgesetzt (lib/scan.ts).
+
 const text = (description: string): Schema => ({ type: ["string", "null"], description });
 const flag = (description: string): Schema => ({ type: ["boolean", "null"], description });
 const wholeYear = (description: string): Schema => ({ type: ["integer", "null"], description });
@@ -31,7 +37,7 @@ const INFO_SCHEMA: Schema = {
     description: text("2 bis 3 Sätze zu Wein und Stil"),
     serving_temp: text("Serviertemperatur, z. B. 16–18 °C"),
     decant: text("Dekantieren: ja oder nein, und wie lange"),
-    food: { type: "array", items: { type: "string" }, maxItems: 5, description: "3 bis 5 passende Gerichte" },
+    food: { type: "array", items: { type: "string" }, description: "3 bis 5 passende Gerichte" },
     drink_from: wholeYear("Trinkfenster: ab diesem Jahr. Nur mit Jahrgang"),
     drink_until: wholeYear("Trinkfenster: bis zu diesem Jahr. Nur mit Jahrgang"),
   },
@@ -70,7 +76,6 @@ export const SCAN_SCHEMA: Schema = {
   properties: {
     wines: {
       type: "array",
-      maxItems: MAX_SCANNED_WINES,
       items: {
         type: "object",
         properties: {
