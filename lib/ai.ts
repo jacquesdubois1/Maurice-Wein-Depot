@@ -1,0 +1,102 @@
+import "server-only";
+
+import {
+  GLASS_INSTRUCTIONS,
+  GLASS_SCHEMA,
+  INFO_INSTRUCTIONS,
+  INFO_SCHEMA,
+  SCAN_INSTRUCTIONS,
+  SCAN_SCHEMA,
+  SCAN_TEXT,
+  describeWine,
+  glassQuestion,
+  type WineFacts,
+} from "@/lib/ai-prompts";
+import { readGlassAnswer, type GlassAnswer } from "@/lib/glass-ai";
+import { readInfo, readScan, type AiFailure, type ScannedInfo, type ScannedWine } from "@/lib/scan";
+import { createClient } from "@/lib/supabase/server";
+import { askModel, isModelConfigured, type ModelImage, type ModelRequest } from "@/lib/vision";
+
+// Alle KI-Abfragen der App. Jede läuft über `ask`: erst das Tageslimit (SPEC §4:
+// höchstens 40 Aufrufe pro Tag, gezählt in der Datenbank), dann der Aufruf.
+// Wer hier aufruft, hat vorher die Sitzung geprüft.
+
+export type AiResult<T> = { ok: true; value: T } | { ok: false; reason: AiFailure };
+
+/** Zeit für das Lesen eines Etiketts (SPEC §6). */
+const SCAN_TIMEOUT_MS = 20_000;
+/** Zeit für die Wein-Info ohne Bild. */
+const INFO_TIMEOUT_MS = 20_000;
+/** Zeit für die Frage nach dem Glas: Sie läuft beim Speichern mit und soll es nicht aufhalten. */
+const GLASS_TIMEOUT_MS = 10_000;
+
+async function ask(request: ModelRequest): Promise<AiResult<unknown>> {
+  // Ohne Schlüssel gibt es nichts zu zählen.
+  if (!isModelConfigured()) return { ok: false, reason: "config" };
+
+  // Zählen vor dem Aufruf: Auch ein Aufruf, der scheitert, kann Geld gekostet haben.
+  const supabase = await createClient();
+  const { data: count, error } = await supabase.rpc("use_ai_call");
+  if (error) {
+    console.error("Tageslimit nicht prüfbar:", error.message);
+    return { ok: false, reason: "unreachable" };
+  }
+  if (count === null) return { ok: false, reason: "limit" };
+
+  const result = await askModel(request);
+  if (result.ok) return { ok: true, value: result.data };
+  switch (result.reason) {
+    case "config":
+    case "timeout":
+      return { ok: false, reason: result.reason };
+    default:
+      // Auch wenn der KI-Dienst nicht antwortet: Mit der Verbindung des Handys hat das
+      // nichts zu tun. «unreachable» meldet nur der Browser, wenn er die App nicht erreicht.
+      return { ok: false, reason: "failed" };
+  }
+}
+
+/** Liest ein Etikett-Foto (SPEC §6). Mehrere Weine im Bild ergeben eine Liste ohne Wein-Info. */
+export async function scanLabel(
+  image: ModelImage,
+  options: { currentYear: number; signal?: AbortSignal },
+): Promise<AiResult<ScannedWine[]>> {
+  const result = await ask({
+    instructions: SCAN_INSTRUCTIONS,
+    text: SCAN_TEXT,
+    image,
+    schema: SCAN_SCHEMA,
+    timeoutMs: SCAN_TIMEOUT_MS,
+    maxOutputTokens: 6000,
+    signal: options.signal,
+  });
+  if (!result.ok) return result;
+  return { ok: true, value: readScan(result.value, { currentYear: options.currentYear }) };
+}
+
+/** Schreibt die Wein-Info zu einem Wein ohne Bild (SPEC §6: «Wein-Info ergänzen»). */
+export async function describeWineInfo(wine: WineFacts): Promise<AiResult<ScannedInfo | null>> {
+  const result = await ask({
+    instructions: INFO_INSTRUCTIONS,
+    text: describeWine(wine),
+    schema: INFO_SCHEMA,
+    timeoutMs: INFO_TIMEOUT_MS,
+    maxOutputTokens: 2500,
+  });
+  if (!result.ok) return result;
+  return { ok: true, value: readInfo(result.value, wine.vintage ?? null) };
+}
+
+/** Fragt nach dem Glas für einen Wein, der nicht auf Riedels Liste steht (SPEC §7). */
+export async function chooseGlass(wine: WineFacts): Promise<AiResult<GlassAnswer>> {
+  const result = await ask({
+    instructions: GLASS_INSTRUCTIONS,
+    text: glassQuestion(wine),
+    schema: GLASS_SCHEMA,
+    timeoutMs: GLASS_TIMEOUT_MS,
+    maxOutputTokens: 1500,
+  });
+  if (!result.ok) return result;
+  const answer = readGlassAnswer(result.value);
+  return answer ? { ok: true, value: answer } : { ok: false, reason: "failed" };
+}

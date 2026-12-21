@@ -1,0 +1,179 @@
+// Die drei Aufträge an die KI (SPEC §6 und §7): Etikett lesen, Wein-Info schreiben, Glas
+// für einen Wein finden, der nicht auf Riedels Liste steht. Hier stehen nur die Texte
+// und die Form der Antwort – der Aufruf selbst steckt in lib/vision.ts, die Prüfung der
+// Antworten in lib/scan.ts und lib/glass-ai.ts.
+
+import { GLASS_KEYS, GLASS_SHORT_NAMES, RIEDEL_LIST, type WineColor, type WineForGlass } from "@/lib/glasses";
+import { MAX_SCANNED_WINES } from "@/lib/scan";
+
+type Schema = Record<string, unknown>;
+
+const text = (description: string): Schema => ({ type: ["string", "null"], description });
+const flag = (description: string): Schema => ({ type: ["boolean", "null"], description });
+const wholeYear = (description: string): Schema => ({ type: ["integer", "null"], description });
+
+// --- Wein-Info ---------------------------------------------------------------
+
+const INFO_RULES = `Regeln für die Wein-Info:
+- Schreibe Deutsch in Schweizer Schreibweise: «ss» statt Eszett.
+- Beschreibe, was für Appellation, Rebsorte, Produzent und Jahrgang typisch ist.
+- Keine Punkte, keine Bewertungen, keine Preise, keine Auszeichnungen, keine erfundenen Einzelheiten zur konkreten Flasche.
+- description: 2 bis 3 Sätze zu Wein und Stil.
+- serving_temp: die Serviertemperatur als Bereich, zum Beispiel «16–18 °C».
+- decant: ob dekantieren und wie lange, zum Beispiel «1 Stunde dekantieren» oder «Nicht nötig».
+- food: 3 bis 5 passende Gerichte als Stichworte.
+- drink_from und drink_until: das Trinkfenster als ganze Jahre, eher vorsichtig geschätzt. Nur wenn der Jahrgang bekannt ist, sonst null.
+- Wenn du bei einer Angabe unsicher bist: null.`;
+
+const INFO_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    description: text("2 bis 3 Sätze zu Wein und Stil"),
+    serving_temp: text("Serviertemperatur, z. B. 16–18 °C"),
+    decant: text("Dekantieren: ja oder nein, und wie lange"),
+    food: { type: "array", items: { type: "string" }, maxItems: 5, description: "3 bis 5 passende Gerichte" },
+    drink_from: wholeYear("Trinkfenster: ab diesem Jahr. Nur mit Jahrgang"),
+    drink_until: wholeYear("Trinkfenster: bis zu diesem Jahr. Nur mit Jahrgang"),
+  },
+  required: ["description", "serving_temp", "decant", "food", "drink_from", "drink_until"],
+};
+
+// --- Etikett lesen -----------------------------------------------------------
+
+export const SCAN_INSTRUCTIONS = `Du liest für eine private Weinkeller-App das Foto eines Weinetiketts. Der Nutzer prüft deine Angaben danach selbst.
+
+Regeln für die Angaben vom Etikett:
+- Gib nur zurück, was auf dem Etikett steht oder sich sicher aus Produzent und Appellation ergibt. Sonst null. Erfinde nichts.
+- producer: das Weingut oder die Kellerei.
+- name: der Name des Weins oder der Cuvée. Hat der Wein keinen eigenen Namen, nimm die Bezeichnung, unter der er verkauft wird, also die Appellation oder die Rebsorte (zum Beispiel «Pauillac», «Fendant», «Chianti Classico Riserva»).
+- vintage: der Jahrgang als Jahreszahl. Ohne Jahrgang auf dem Etikett: null.
+- country: das Land auf Deutsch (Schweiz, Frankreich, Italien, Spanien, Deutschland, Österreich, Portugal, USA …).
+- region: das Weinbaugebiet, mit dem gebräuchlichen deutschen Namen, wenn es einen gibt (Wallis, Waadt, Burgund, Toskana, Piemont), sonst wie auf dem Etikett.
+- appellation: die Herkunftsbezeichnung in der Schreibweise des Etiketts (Pauillac, Barolo, Chianti Classico), ohne Zusätze wie AOC, DOCG oder Grand Cru.
+- grapes: die Rebsorten, die Hauptsorte zuerst. Leite sie aus der Appellation ab, wenn das eindeutig ist (Chianti → Sangiovese, Sancerre → Sauvignon Blanc, Barolo → Nebbiolo). Sonst eine leere Liste.
+- Schweizer Begriffe: Fendant = Chasselas, Dôle = Pinot Noir und Gamay, Blauburgunder = Pinot Noir.
+- color: «rot», «weiss» oder «rose». Wenn nicht erkennbar: «unbekannt».
+- sparkling: true bei Schaumwein (Champagner, Crémant, Prosecco, Cava, Sekt …).
+- sweet: true bei Süsswein (Sauternes, Portwein, Beerenauslese, Eiswein …).
+- oaked: true, wenn der Wein im Eichenfass ausgebaut ist und das auf dem Etikett steht (Barrique, fût de chêne) oder für die Appellation vorgeschrieben ist. Wenn du es nicht weisst: null.
+
+Mehrere Weine im Bild (zum Beispiel das Foto einer Weinkarte): Gib alle zurück, die du sicher lesen kannst, höchstens ${MAX_SCANNED_WINES}. Setze dann bei jedem Wein alle Angaben unter «info» auf null.
+Kein Wein im Bild: Gib eine leere Liste zurück.
+
+Zeigt das Bild genau einen Wein, schreibe zusätzlich unter «info» eine kurze Einschätzung.
+${INFO_RULES}`;
+
+export const SCAN_TEXT = "Lies dieses Etikett.";
+
+export const SCAN_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    wines: {
+      type: "array",
+      maxItems: MAX_SCANNED_WINES,
+      items: {
+        type: "object",
+        properties: {
+          producer: text("Weingut oder Kellerei"),
+          name: text("Name des Weins oder der Cuvée"),
+          vintage: wholeYear("Jahrgang"),
+          country: text("Land auf Deutsch"),
+          region: text("Weinbaugebiet"),
+          appellation: text("Herkunftsbezeichnung"),
+          grapes: { type: "array", items: { type: "string" }, description: "Rebsorten, Hauptsorte zuerst" },
+          color: { type: "string", enum: ["rot", "weiss", "rose", "unbekannt"] },
+          sparkling: flag("Schaumwein"),
+          sweet: flag("Süsswein"),
+          oaked: flag("Im Eichenfass ausgebaut"),
+          info: INFO_SCHEMA,
+        },
+        required: [
+          "producer",
+          "name",
+          "vintage",
+          "country",
+          "region",
+          "appellation",
+          "grapes",
+          "color",
+          "sparkling",
+          "sweet",
+          "oaked",
+          "info",
+        ],
+      },
+    },
+  },
+  required: ["wines"],
+};
+
+// --- Wein-Info ohne Bild -----------------------------------------------------
+
+export const INFO_INSTRUCTIONS = `Du schreibst für eine private Weinkeller-App eine kurze Einschätzung zu einem Wein. Sie wird in der App als «KI-Einschätzung» gekennzeichnet.
+
+${INFO_RULES}
+- Kennst du den Wein und seine Herkunft nicht gut genug für eine ehrliche Einschätzung, gib überall null zurück.`;
+
+export { INFO_SCHEMA };
+
+/** Was die KI über einen Wein wissen darf – nur Angaben zum Wein selbst, nichts Persönliches. */
+export type WineFacts = WineForGlass & { producer?: string | null; vintage?: number | null };
+
+const WINE_KINDS: Record<WineColor, string> = { rot: "Rotwein", weiss: "Weisswein", rose: "Roséwein" };
+
+/** Die Angaben eines Weins als Text für die KI. Leere Angaben fallen weg. */
+export function describeWine(wine: WineFacts): string {
+  const grapes = (wine.grapes ?? []).filter(Boolean);
+  const kind = [
+    WINE_KINDS[wine.color],
+    wine.sparkling ? "Schaumwein" : null,
+    wine.sweet ? "Süsswein" : null,
+    wine.oaked ? "im Eichenfass ausgebaut" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const lines: [string, string | number | null | undefined][] = [
+    ["Produzent", wine.producer],
+    ["Name", wine.name],
+    ["Jahrgang", wine.vintage],
+    ["Land", wine.country],
+    ["Region", wine.region],
+    ["Appellation", wine.appellation],
+    ["Rebsorten (Hauptsorte zuerst)", grapes.join(", ")],
+    ["Art", kind],
+  ];
+  return lines
+    .filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== "")
+    .map(([label, value]) => `${label}: ${String(value).trim()}`)
+    .join("\n");
+}
+
+// --- Glas --------------------------------------------------------------------
+
+export const GLASS_INSTRUCTIONS = `Du hilfst, für einen Wein das passende von sechs Weingläsern der Serie RIEDEL Performance zu wählen. Der Wein steht nicht auf Riedels Liste. Suche den Eintrag der Liste, der dem Wein in Stil, Körper, Säure und Tannin am ähnlichsten ist, und nimm dessen Glas.
+
+Antworte so:
+- glass: einer der sechs Schlüssel ${GLASS_KEYS.join(", ")}.
+- matched_entry: der ähnlichste Eintrag der Liste, genau so geschrieben wie in der Liste.
+- reason: ein kurzer deutscher Satz, warum dieses Glas passt. Schweizer Schreibweise: «ss» statt Eszett.`;
+
+/** Riedels Liste als Text: ein Eintrag pro Zeile mit seinem Glas. */
+function riedelListText(): string {
+  return RIEDEL_LIST.map((entry) => `${entry.label} → ${entry.glass}`).join("\n");
+}
+
+export function glassQuestion(wine: WineFacts): string {
+  const glasses = GLASS_KEYS.map((key) => `${key} = ${GLASS_SHORT_NAMES[key]}`).join("\n");
+  return `Der Wein:\n${describeWine(wine)}\n\nDie sechs Gläser:\n${glasses}\n\nRiedels Liste (Eintrag → Glas):\n${riedelListText()}`;
+}
+
+export const GLASS_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    glass: { type: "string", enum: [...GLASS_KEYS] },
+    matched_entry: { type: "string", description: "Der ähnlichste Eintrag aus Riedels Liste" },
+    reason: { type: "string", description: "Ein kurzer deutscher Satz" },
+  },
+  required: ["glass", "matched_entry", "reason"],
+};

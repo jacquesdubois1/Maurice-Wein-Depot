@@ -98,9 +98,11 @@ try {
   await cellarReady(page, patient);
   await page.getByRole("link", { name: "Wein erfassen", exact: true }).click();
   await page.getByRole("heading", { level: 1, name: "Wein erfassen" }).waitFor(patient);
+  // Seit Phase 4 beginnt «Wein erfassen» mit dem Foto.
+  await seen(page.getByRole("button", { name: "Ohne Foto erfassen", exact: true })).click(patient);
   await seen(page.getByLabel("Name des Weins", { exact: true })).fill("Nur zum Prüfen");
   await seen(page.locator("label").filter({ hasText: /^Rot$/ })).click();
-  await page.getByText("Standard-Empfehlung").first().waitFor(patient);
+  await page.getByText("Nicht auf Riedels Liste. Beim Speichern sucht die App das ähnlichste Glas.").first().waitFor(patient);
   await sleep(1);
   await releaseDevTools(page);
   await page.getByRole("button", { name: "Abbrechen", exact: true }).click();

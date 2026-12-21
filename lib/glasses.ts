@@ -636,7 +636,16 @@ export type GlassRule = Pick<
   | "reason"
 >;
 
-const RULE_KEY_TYPES = ["appellation", "region", "grape"] as const;
+/**
+ * In dieser Reihenfolge werden die Angaben eines Weins mit den Regeln verglichen.
+ * Eigene Regeln: wie bei Riedels Liste von der Appellation zur Rebsorte. Gemerkte
+ * Antworten der KI: die Hauptrebsorte zuerst – sie sagt mehr über das Glas als eine
+ * weite Appellation («Valais» reicht von Fendant bis Cornalin).
+ */
+const RULE_KEY_ORDER: Record<GlassRule["source"], readonly GlassRule["key_type"][]> = {
+  manuell: ["appellation", "region", "grape"],
+  ki: ["grape", "appellation", "region"],
+};
 
 /**
  * Sucht eine Regel für die Appellation, die Region oder die Hauptrebsorte des Weins.
@@ -654,7 +663,7 @@ export function findRule(
     grape: wine.grapes?.[0],
   };
 
-  for (const keyType of RULE_KEY_TYPES) {
+  for (const keyType of RULE_KEY_ORDER[source]) {
     const value = values[keyType];
     const key = value ? normalizeTerm(value) : "";
     if (!key) continue;

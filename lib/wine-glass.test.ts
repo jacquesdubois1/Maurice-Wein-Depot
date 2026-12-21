@@ -5,6 +5,7 @@ import {
   describeRuleScope,
   glassChanges,
   isManualChoice,
+  recommendWithKnown,
   resolveGlass,
   ruleTarget,
   withRule,
@@ -130,6 +131,46 @@ describe("Glas beim Speichern", () => {
       glass_source: "standard",
       glass_match: null,
       glass_reason: null,
+    });
+  });
+
+  describe("mit einer gespeicherten Antwort der KI", () => {
+    const known: GlassFields = {
+      glass: "syrah_shiraz",
+      glass_source: "ki",
+      glass_match: "Syrah Alte Welt",
+      glass_reason: "Würzig und kräftig.",
+    };
+
+    it("gilt die Antwort weiter, wenn der Wein nirgends steht", () => {
+      expect(resolveGlass(HUMAGNE, { glass: "", remember: false }, [], known)).toEqual({ fields: known, rule: null });
+      expect(recommendWithKnown(HUMAGNE, [], known)).toEqual({
+        glass: "syrah_shiraz",
+        source: "ki",
+        match: "Syrah Alte Welt",
+        reason: "Würzig und kräftig.",
+      });
+    });
+
+    it("gehen Riedels Liste und eigene Regeln vor", () => {
+      expect(resolveGlass(BAROLO, { glass: "", remember: false }, [], known).fields.glass_source).toBe("riedel_liste");
+      const own = rule({ key: "humagne rouge", label: "Humagne Rouge", glass: "pinot_noir" });
+      expect(resolveGlass(HUMAGNE, { glass: "", remember: false }, [own], known).fields).toMatchObject({
+        glass: "pinot_noir",
+        glass_source: "eigene_regel",
+      });
+    });
+
+    it("ist das Glas der KI die Empfehlung, an der eine Wahl von Hand gemessen wird", () => {
+      // Dasselbe Glas wie die KI: nichts von Hand gewählt.
+      expect(resolveGlass(HUMAGNE, { glass: "syrah_shiraz", remember: false }, [], known).fields).toEqual(known);
+      // Das Glas, das ohne KI der Standard wäre: jetzt eine Wahl von Hand.
+      expect(resolveGlass(HUMAGNE, { glass: "cabernet_merlot", remember: false }, [], known).fields).toEqual({
+        glass: "cabernet_merlot",
+        glass_source: "manuell",
+        glass_match: null,
+        glass_reason: null,
+      });
     });
   });
 

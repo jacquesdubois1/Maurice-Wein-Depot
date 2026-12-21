@@ -13,6 +13,10 @@ export const WINE_MESSAGES = {
   stockGone: "Den Wein oder den Lagerort gibt es nicht mehr. Die Seite ist jetzt wieder aktuell.",
   moveShort: "So viele Flaschen liegen dort nicht mehr. Der Bestand ist jetzt wieder aktuell.",
   deleteFailed: "Der Wein konnte nicht gelöscht werden. Bitte versuche es nochmals.",
+  addFailed: "Der Bestand konnte nicht erhöht werden. Deine Eingaben sind noch da. Bitte versuche es nochmals.",
+  duplicateGone:
+    "Diesen Wein gibt es inzwischen nicht mehr. Du kannst ihn jetzt als neuen Wein speichern.",
+  infoSaveFailed: "Die Wein-Info konnte nicht gespeichert werden. Bitte versuche es nochmals.",
 } as const;
 
 type ErrorLike = { name?: unknown; code?: unknown; message?: unknown };

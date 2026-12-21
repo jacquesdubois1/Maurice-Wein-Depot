@@ -6,7 +6,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=tools/local-supabase/config.sh
 source "$HERE/config.sh"
 
-for name in gateway postgrest auth; do
+for name in gateway storage postgrest auth; do
   pidfile="$STACK_HOME/run/$name.pid"
   if [[ -f "$pidfile" ]]; then
     pid="$(cat "$pidfile")"

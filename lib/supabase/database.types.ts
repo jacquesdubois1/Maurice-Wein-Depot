@@ -393,6 +393,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_bottles: {
+        Args: { p_stock: Json; p_wine_id: string }
+        Returns: boolean
+      }
       adjust_stock: {
         Args: { p_delta: number; p_location_id: string; p_wine_id: string }
         Returns: number
@@ -428,6 +432,7 @@ export type Database = {
         Args: { p_stock: Json; p_wine: Json; p_wine_id: string }
         Returns: boolean
       }
+      use_ai_call: { Args: Record<PropertyKey, never>; Returns: number }
     }
     Enums: {
       glass_key:

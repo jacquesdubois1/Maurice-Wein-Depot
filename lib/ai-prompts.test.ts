@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import {
+  GLASS_INSTRUCTIONS,
+  GLASS_SCHEMA,
+  INFO_INSTRUCTIONS,
+  INFO_SCHEMA,
+  SCAN_INSTRUCTIONS,
+  SCAN_SCHEMA,
+  describeWine,
+  glassQuestion,
+} from "@/lib/ai-prompts";
+import { GLASS_KEYS, RIEDEL_LIST } from "@/lib/glasses";
+
+type Schema = { type?: unknown; properties?: Record<string, Schema>; required?: string[]; items?: Schema; enum?: string[] };
+
+describe("Auftrag zum Etikett (SPEC §6)", () => {
+  it("nennt die Regeln der SPEC", () => {
+    for (const part of [
+      "Erfinde nichts",
+      "Chianti → Sangiovese",
+      "Sancerre → Sauvignon Blanc",
+      "Barolo → Nebbiolo",
+      "Fendant = Chasselas",
+      "Dôle = Pinot Noir und Gamay",
+      "Blauburgunder = Pinot Noir",
+      "Mehrere Weine im Bild",
+      "Keine Punkte",
+      "keine Preise",
+      "keine Auszeichnungen",
+      "eher vorsichtig",
+      "Nur wenn der Jahrgang bekannt ist",
+    ]) {
+      expect(SCAN_INSTRUCTIONS).toContain(part);
+    }
+  });
+
+  it("verlangt jede Angabe, erlaubt aber «weiss ich nicht»", () => {
+    const wine = (SCAN_SCHEMA as Schema).properties?.wines.items as Schema;
+    const names = Object.keys(wine.properties ?? {});
+    expect(wine.required?.toSorted()).toEqual(names.toSorted());
+    for (const name of ["producer", "name", "vintage", "country", "region", "appellation", "sparkling", "sweet", "oaked"]) {
+      expect(wine.properties?.[name].type).toContain("null");
+    }
+    expect(wine.properties?.color.enum).toEqual(["rot", "weiss", "rose", "unbekannt"]);
+  });
+
+  it("fragt weder nach Punkten noch nach Preisen", () => {
+    const wine = (SCAN_SCHEMA as Schema).properties?.wines.items as Schema;
+    const names = [...Object.keys(wine.properties ?? {}), ...Object.keys((INFO_SCHEMA as Schema).properties ?? {})];
+    expect(names.join(" ")).not.toMatch(/price|preis|rating|punkt|score|award/i);
+  });
+});
+
+describe("Auftrag zur Wein-Info", () => {
+  it("verlangt die fünf Angaben der SPEC, jede darf fehlen", () => {
+    const info = INFO_SCHEMA as Schema;
+    expect(Object.keys(info.properties ?? {})).toEqual([
+      "description",
+      "serving_temp",
+      "decant",
+      "food",
+      "drink_from",
+      "drink_until",
+    ]);
+    expect(info.properties?.drink_from.type).toEqual(["integer", "null"]);
+    expect(INFO_INSTRUCTIONS).toContain("«ss» statt Eszett");
+    expect(INFO_INSTRUCTIONS).toContain("überall null");
+  });
+});
+
+describe("Angaben eines Weins für die KI", () => {
+  it("nennt, was bekannt ist, und lässt Leeres weg", () => {
+    expect(
+      describeWine({
+        producer: "Domaine Cornulus",
+        name: "Cornalin",
+        vintage: 2021,
+        country: "Schweiz",
+        region: "Wallis",
+        appellation: null,
+        grapes: ["Cornalin", ""],
+        color: "rot",
+        oaked: true,
+      }),
+    ).toBe(
+      [
+        "Produzent: Domaine Cornulus",
+        "Name: Cornalin",
+        "Jahrgang: 2021",
+        "Land: Schweiz",
+        "Region: Wallis",
+        "Rebsorten (Hauptsorte zuerst): Cornalin",
+        "Art: Rotwein, im Eichenfass ausgebaut",
+      ].join("\n"),
+    );
+  });
+
+  it("sagt, wenn es Schaumwein oder Süsswein ist", () => {
+    expect(describeWine({ name: "Franciacorta", color: "weiss", sparkling: true })).toContain("Schaumwein");
+    expect(describeWine({ name: "Vin Santo", color: "weiss", sweet: true })).toContain("Süsswein");
+  });
+});
+
+describe("Frage nach dem Glas (SPEC §7)", () => {
+  const question = glassQuestion({ name: "Cornalin", grapes: ["Cornalin"], color: "rot" });
+
+  it("gibt die Weindaten und die komplette Liste mit", () => {
+    expect(question).toContain("Name: Cornalin");
+    for (const entry of RIEDEL_LIST) expect(question).toContain(`${entry.label} → ${entry.glass}`);
+  });
+
+  it("erlaubt als Antwort nur die sechs Schlüssel", () => {
+    expect((GLASS_SCHEMA as Schema).properties?.glass.enum).toEqual([...GLASS_KEYS]);
+    expect((GLASS_SCHEMA as Schema).required).toEqual(["glass", "matched_entry", "reason"]);
+    for (const key of GLASS_KEYS) {
+      expect(GLASS_INSTRUCTIONS).toContain(key);
+      expect(question).toContain(`${key} = `);
+    }
+  });
+});

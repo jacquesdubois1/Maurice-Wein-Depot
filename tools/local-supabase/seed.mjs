@@ -28,6 +28,50 @@ if (existing.count > 0) {
   process.exit(0);
 }
 
+// Trinkfenster hängen am laufenden Jahr, damit die Beispiele jedes Jahr alle drei Stufen
+// der Trinkreife zeigen. Die Wein-Info ist von Hand geschrieben (`bearbeitet`), nicht von
+// der KI – beim Anlegen der Beispiele wird niemand gefragt.
+const YEAR = Number(new Intl.DateTimeFormat("en", { timeZone: "Europe/Zurich", year: "numeric" }).format(new Date()));
+
+/** Wein-Info zu einigen Beispielweinen, nach Name. */
+const INFO = {
+  Pauillac: {
+    info_description:
+      "Kräftiger Bordeaux vom linken Ufer mit Cabernet Sauvignon als Hauptsorte. Dunkle Frucht, Zedernholz und feste Tannine, die mit den Jahren weicher werden.",
+    info_serving_temp: "17–18 °C",
+    info_decant: "1 Stunde dekantieren",
+    info_food: ["Lammgigot", "Entrecôte", "Hartkäse"],
+    info_drink_from: YEAR - 3,
+    info_drink_until: YEAR + 12,
+  },
+  "Barolo Bricco delle Viole": {
+    info_description:
+      "Barolo aus Nebbiolo: hell in der Farbe, aber streng und tanninreich in der Jugend. Mit der Reife kommen Rosen, Teer und Trüffel dazu.",
+    info_serving_temp: "16–18 °C",
+    info_decant: "2 Stunden dekantieren",
+    info_food: ["Brasato", "Risotto mit Pilzen", "Wild"],
+    info_drink_from: YEAR + 2,
+    info_drink_until: YEAR + 18,
+  },
+  "Petite Arvine": {
+    info_description:
+      "Walliser Spezialität: frischer Weisswein mit Grapefruit, Rhabarber und der typischen salzigen Note im Abgang.",
+    info_serving_temp: "8–10 °C",
+    info_decant: "Nicht nötig",
+    info_food: ["Fisch", "Raclette", "Spargeln"],
+    info_drink_from: YEAR - 3,
+    info_drink_until: YEAR,
+  },
+  "Chablis 1er Cru Montmains": {
+    info_description:
+      "Chardonnay aus dem Norden des Burgunds, ohne spürbares Holz: straff, mineralisch, mit Zitrusfrucht.",
+    info_serving_temp: "10–12 °C",
+    info_food: ["Austern", "Fisch", "Geflügel"],
+    info_drink_from: YEAR - 2,
+    info_drink_until: YEAR + 4,
+  },
+};
+
 /** [Wein, Bestand als { Ort: Anzahl oder [Anzahl, wo genau] }] */
 const WINES = [
   [
@@ -213,6 +257,7 @@ for (const [wine, stock] of WINES) {
   const result = await client.rpc("create_wine", {
     p_wine: {
       ...wine,
+      ...(INFO[wine.name] ? { ...INFO[wine.name], info_source: "bearbeitet" } : {}),
       glass: glass.glass,
       glass_source: glass.source,
       glass_match: glass.match,

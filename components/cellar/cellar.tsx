@@ -1,6 +1,9 @@
 import { FirstBottle } from "@/components/drawings/first-bottle";
 import { EmptyState } from "@/components/ui/empty-state";
+import { zurichYear } from "@/lib/drinking";
 import { getLocations } from "@/lib/locations";
+import { signPhotoUrls } from "@/lib/photo-store";
+import { thumbPath } from "@/lib/photos";
 import { getCellar } from "@/lib/wines";
 
 import { CellarView } from "./cellar-view";
@@ -22,10 +25,17 @@ export async function Cellar() {
     );
   }
 
+  // Kleine Bilder der Etiketten für die Karten: privat gespeichert, eine Adresse pro Bild.
+  const thumbs = await signPhotoUrls(
+    wines.flatMap((wine) => (wine.label_photo_path ? [thumbPath(wine.label_photo_path)] : [])),
+  );
+
   return (
     <CellarView
       wines={wines}
       locations={locations.map(({ id, name }) => ({ id, name }))}
+      thumbs={thumbs}
+      year={zurichYear()}
     />
   );
 }

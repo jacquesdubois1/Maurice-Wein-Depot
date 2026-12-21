@@ -14,6 +14,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { formatAmount } from "@/lib/wine-text";
 
 export type SourceType = Database["public"]["Enums"]["source_type"];
+export type InfoSource = Database["public"]["Enums"]["info_source"];
 
 /** Im Eichenfass ausgebaut? Leer heisst «weiss ich nicht». */
 export type OakChoice = "" | "ja" | "nein";
@@ -51,7 +52,51 @@ export type WineFormValues = {
   glass: GlassKey | "";
   /** Bei einer Wahl von Hand: für alle gleichen Weine merken */
   rememberGlass: boolean;
+  /** Pfad des Etikett-Fotos im Bucket, leer = kein Foto */
+  photoPath: string;
+  // --- Wein-Info (SPEC §6): von der KI geschätzt, jedes Feld von Hand änderbar ---
+  infoDescription: string;
+  infoServingTemp: string;
+  infoDecant: string;
+  /** Passende Gerichte, mit Komma getrennt */
+  infoFood: string;
+  infoDrinkFrom: string;
+  infoDrinkUntil: string;
+  /** Die Wein-Info steht noch so da, wie die KI sie geschrieben hat */
+  infoAi: boolean;
+  /** Felder, die die KI gefüllt hat und die seither niemand geändert hat («bitte prüfen») */
+  aiFields: AiField[];
 };
+
+/** Die sechs Felder der Wein-Info. */
+export const INFO_FIELDS = [
+  "infoDescription",
+  "infoServingTemp",
+  "infoDecant",
+  "infoFood",
+  "infoDrinkFrom",
+  "infoDrinkUntil",
+] as const;
+
+export type InfoField = (typeof INFO_FIELDS)[number];
+
+/** Felder, die der Etikett-Scan füllen kann. */
+export const AI_FIELDS = [
+  "producer",
+  "name",
+  "vintage",
+  "country",
+  "region",
+  "appellation",
+  "grapes",
+  "color",
+  "sparkling",
+  "sweet",
+  "oaked",
+  ...INFO_FIELDS,
+] as const;
+
+export type AiField = (typeof AI_FIELDS)[number];
 
 /** Angaben eines Weins, wie sie in der Tabelle `wines` stehen (ohne Glas, Foto und Wein-Info). */
 export type WineInput = {
@@ -80,6 +125,18 @@ export type StockInput = {
   location_detail: string | null;
 };
 
+/** Die Wein-Info, wie sie in der Tabelle `wines` steht. */
+export type WineInfoInput = {
+  info_description: string | null;
+  info_serving_temp: string | null;
+  info_decant: string | null;
+  info_food: string[];
+  info_drink_from: number | null;
+  info_drink_until: number | null;
+  /** `null`: Es gibt keine Wein-Info */
+  info_source: InfoSource | null;
+};
+
 /**
  * Meldungen zu einzelnen Feldern. Schlüssel: der Name des Felds in `WineFormValues`,
  * `stock` für den Bestand als Ganzes und `stock.<Nummer>` für eine einzelne Zeile.
@@ -93,6 +150,9 @@ export type ParsedWineForm =
       stock: StockInput[];
       glass: GlassKey | "";
       rememberGlass: boolean;
+      info: WineInfoInput;
+      /** Pfad des Fotos, wie er im Formular steht – ob er zum Konto gehört, prüft der Server. */
+      photoPath: string | null;
     }
   | { ok: false; errors: WineFormErrors };
 
@@ -111,10 +171,16 @@ export const LIMITS = {
   giftFrom: 200,
   detail: 200,
   notes: 4000,
+  infoDescription: 1000,
+  infoServingTemp: 60,
+  infoDecant: 200,
+  food: 60,
 } as const;
 
 /** So viele Rebsorten nimmt ein Wein höchstens auf. */
 export const MAX_GRAPES = 12;
+/** So viele passende Gerichte nimmt die Wein-Info höchstens auf. */
+export const MAX_FOOD = 8;
 /** Mehr Flaschen an einem Ort gibt es nicht – grössere Zahlen sind Tippfehler. */
 export const MAX_BOTTLES = 9999;
 const MAX_PRICE = 999_999.99;
@@ -144,6 +210,15 @@ export function emptyWineForm(locationIds: readonly string[]): WineFormValues {
     stock: locationIds.length > 0 ? [{ locationId: locationIds[0], count: "1", detail: "" }] : [],
     glass: "",
     rememberGlass: false,
+    photoPath: "",
+    infoDescription: "",
+    infoServingTemp: "",
+    infoDecant: "",
+    infoFood: "",
+    infoDrinkFrom: "",
+    infoDrinkUntil: "",
+    infoAi: false,
+    aiFields: [],
   };
 }
 
@@ -195,6 +270,17 @@ export function coerceWineFormValues(raw: unknown): WineFormValues {
     }),
     glass: oneOf(input.glass, GLASS_KEYS),
     rememberGlass: input.rememberGlass === true,
+    photoPath: text(input.photoPath, 200),
+    infoDescription: text(input.infoDescription, 20_000),
+    infoServingTemp: text(input.infoServingTemp),
+    infoDecant: text(input.infoDecant),
+    infoFood: text(input.infoFood),
+    infoDrinkFrom: text(input.infoDrinkFrom, 20),
+    infoDrinkUntil: text(input.infoDrinkUntil, 20),
+    infoAi: input.infoAi === true,
+    aiFields: Array.isArray(input.aiFields)
+      ? AI_FIELDS.filter((field) => (input.aiFields as unknown[]).includes(field))
+      : [],
   };
 }
 
@@ -225,6 +311,23 @@ export function parseGrapes(input: string): string[] {
     grapes.push(grape);
   }
   return grapes;
+}
+
+/**
+ * Passende Gerichte aus einem Textfeld: getrennt mit Komma, Strichpunkt oder
+ * Zeilenumbruch, jedes nur einmal.
+ */
+export function parseFood(input: string): string[] {
+  const dishes: string[] = [];
+  const seen = new Set<string>();
+  for (const part of input.split(/[,;\n]/)) {
+    const dish = part.replace(/\s+/g, " ").trim();
+    const key = normalizeTerm(dish);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    dishes.push(dish);
+  }
+  return dishes;
 }
 
 /**
@@ -274,6 +377,10 @@ export const FORM_MESSAGES = {
   rowLocation: "Bitte wähle einen Lagerort.",
   rowTwice: "Dieser Lagerort kommt zweimal vor. Bitte zähle die Flaschen in einer Zeile zusammen.",
   rowCount: "Bitte gib die Anzahl als ganze Zahl ein, zum Beispiel 6.",
+  food: `Das sind zu viele Gerichte. Platz ist für höchstens ${MAX_FOOD}.`,
+  drinkFormat: "Bitte gib das Jahr mit vier Ziffern ein, zum Beispiel 2030.",
+  drinkRange: "Dieses Jahr kann nicht stimmen. Bitte prüfe die Jahreszahl.",
+  drinkOrder: "Das Trinkfenster endet vor seinem Anfang. Bitte prüfe die beiden Jahre.",
 } as const;
 
 /**
@@ -353,6 +460,49 @@ export function parseWineForm(
     used.add(row.locationId);
   });
 
+  // --- Wein-Info ---
+  const infoDescription = limited(
+    "infoDescription",
+    values.infoDescription.replace(/\r\n?/g, "\n").trim() || null,
+  );
+  const infoServingTemp = limited("infoServingTemp", line(values.infoServingTemp));
+  const infoDecant = limited("infoDecant", line(values.infoDecant));
+
+  const food = parseFood(values.infoFood);
+  if (food.length > MAX_FOOD) {
+    errors.infoFood = FORM_MESSAGES.food;
+  } else if (food.some((dish) => dish.length > LIMITS.food)) {
+    errors.infoFood = TOO_LONG(LIMITS.food);
+  }
+
+  const drinkYear = (field: "infoDrinkFrom" | "infoDrinkUntil"): number | null => {
+    const value = values[field].trim();
+    if (value === "") return null;
+    if (!/^\d{4}$/.test(value)) {
+      errors[field] = FORM_MESSAGES.drinkFormat;
+      return null;
+    }
+    const year = Number(value);
+    if (year < 1800 || year > 2300) {
+      errors[field] = FORM_MESSAGES.drinkRange;
+      return null;
+    }
+    return year;
+  };
+  const drinkFrom = drinkYear("infoDrinkFrom");
+  const drinkUntil = drinkYear("infoDrinkUntil");
+  if (drinkFrom !== null && drinkUntil !== null && drinkFrom > drinkUntil) {
+    errors.infoDrinkUntil = FORM_MESSAGES.drinkOrder;
+  }
+
+  const hasInfo =
+    infoDescription !== null ||
+    infoServingTemp !== null ||
+    infoDecant !== null ||
+    food.length > 0 ||
+    drinkFrom !== null ||
+    drinkUntil !== null;
+
   if (options.mode === "create") {
     const rowErrors = Object.keys(errors).some((key) => key.startsWith("stock."));
     if (values.stock.length === 0) {
@@ -390,7 +540,28 @@ export function parseWineForm(
     stock,
     glass: values.glass,
     rememberGlass: values.glass !== "" && values.rememberGlass,
+    info: {
+      info_description: infoDescription,
+      info_serving_temp: infoServingTemp,
+      info_decant: infoDecant,
+      info_food: food,
+      info_drink_from: drinkFrom,
+      info_drink_until: drinkUntil,
+      // Von Hand geändert heisst «bearbeitet» – dann überschreibt die KI nichts mehr von selbst.
+      info_source: hasInfo ? (values.infoAi ? "ki" : "bearbeitet") : null,
+    },
+    photoPath: values.photoPath.trim() || null,
   };
+}
+
+/** Steht in zwei Formularständen dieselbe Wein-Info? */
+export function sameInfo(a: WineFormValues, b: WineFormValues): boolean {
+  return INFO_FIELDS.every((field) => a[field].trim() === b[field].trim());
+}
+
+/** Ist im Formular irgendetwas zur Wein-Info eingetragen? */
+export function hasInfoValues(values: WineFormValues): boolean {
+  return INFO_FIELDS.some((field) => values[field].trim() !== "");
 }
 
 /**
@@ -424,7 +595,12 @@ export type StockChange = {
   location_detail: string | null;
 };
 
-type WineForForm = WineInput & { glass: GlassKey; glass_source: Database["public"]["Enums"]["glass_source"] };
+type WineForForm = WineInput &
+  WineInfoInput & {
+    glass: GlassKey;
+    glass_source: Database["public"]["Enums"]["glass_source"];
+    label_photo_path: string | null;
+  };
 
 /**
  * Füllt das Formular mit einem gespeicherten Wein. Im Abschnitt «Bestand» stehen die Orte,
@@ -458,6 +634,15 @@ export function wineToFormValues(
       .map((row) => ({ locationId: row.locationId, count: String(row.count), detail: row.detail })),
     glass: wine.glass_source === "manuell" ? wine.glass : "",
     rememberGlass: false,
+    photoPath: wine.label_photo_path ?? "",
+    infoDescription: wine.info_description ?? "",
+    infoServingTemp: wine.info_serving_temp ?? "",
+    infoDecant: wine.info_decant ?? "",
+    infoFood: wine.info_food.join(", "),
+    infoDrinkFrom: wine.info_drink_from === null ? "" : String(wine.info_drink_from),
+    infoDrinkUntil: wine.info_drink_until === null ? "" : String(wine.info_drink_until),
+    infoAi: wine.info_source === "ki",
+    aiFields: [],
   };
 }
 

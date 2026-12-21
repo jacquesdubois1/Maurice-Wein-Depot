@@ -1284,6 +1284,23 @@ describe("findRule", () => {
     expect(findRule(arvine, [learned, own], "ki")).toBe(learned);
     expect(findRule(arvine, [learned], "manuell")).toBeNull();
   });
+
+  it("eigene Regeln: die Appellation geht der Rebsorte vor", () => {
+    const wine: WineForGlass = { appellation: "Valais", grapes: ["Cornalin"], color: "rot" };
+    const byPlace = rule({ key_type: "appellation", key: "valais", glass: "pinot_noir" });
+    const byGrape = rule({ key_type: "grape", key: "cornalin", glass: "syrah_shiraz" });
+    expect(findRule(wine, [byGrape, byPlace], "manuell")).toBe(byPlace);
+  });
+
+  it("gemerkte KI-Antworten: die Hauptrebsorte geht der Appellation vor", () => {
+    const wine: WineForGlass = { appellation: "Valais", grapes: ["Cornalin"], color: "rot" };
+    const byPlace = rule({ key_type: "appellation", key: "valais", glass: "pinot_noir", source: "ki" });
+    const byGrape = rule({ key_type: "grape", key: "cornalin", glass: "syrah_shiraz", source: "ki" });
+    expect(findRule(wine, [byPlace, byGrape], "ki")).toBe(byGrape);
+    // Ohne Regel für die Rebsorte gilt die für die Appellation weiter.
+    expect(findRule(wine, [byPlace], "ki")).toBe(byPlace);
+    expect(findRule({ ...wine, grapes: ["Humagne Rouge"] }, [byPlace, byGrape], "ki")).toBe(byPlace);
+  });
 });
 
 // --- Die Empfehlung ----------------------------------------------------------

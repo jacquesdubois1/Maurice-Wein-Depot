@@ -146,3 +146,34 @@ export function StarIcon({ filled = false, ...props }: IconProps & { filled?: bo
     </Icon>
   );
 }
+
+/** Kamera – Etikett fotografieren */
+export function CameraIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 7.5h3l1.5-2.5h7L17 7.5h3a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5z" />
+      <circle cx="12" cy="13.2" r="3.6" />
+    </Icon>
+  );
+}
+
+/** Bild – Foto aus der Galerie */
+export function PictureIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="1.5" />
+      <circle cx="8.5" cy="9.5" r="1.6" />
+      <path d="M3.5 17.5l5-5 4 4 2.5-2.5 5.5 5.5" />
+    </Icon>
+  );
+}
+
+/** Uhr – Trinkreife */
+export function ClockIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M12 6.5V12l3.5 2.2" />
+    </Icon>
+  );
+}

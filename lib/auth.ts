@@ -19,11 +19,10 @@ export class ServiceUnreachableError extends Error {
 }
 
 /**
- * Liefert das angemeldete Konto oder leitet auf die Login-Seite um.
- * Am Anfang jeder Seite, jeder Server Action und jedes Route Handlers
- * aufrufen, die Daten lesen oder ändern – proxy.ts allein ist kein Schutz.
+ * Das angemeldete Konto – oder `null`, wenn niemand angemeldet ist. Für Route Handler,
+ * die ohne Login mit 401 antworten statt umzuleiten.
  */
-export async function requireUser(): Promise<CurrentUser> {
+export async function currentUser(): Promise<CurrentUser | null> {
   const supabase = await createClient();
 
   // getClaims() prüft die Signatur des Tokens (nie getSession() verwenden).
@@ -32,12 +31,21 @@ export async function requireUser(): Promise<CurrentUser> {
   if (error && isAuthRetryableFetchError(error)) {
     throw new ServiceUnreachableError();
   }
-  if (!data?.claims) {
-    redirect("/login");
-  }
+  if (!data?.claims) return null;
 
   return {
     id: data.claims.sub,
     email: typeof data.claims.email === "string" ? data.claims.email : null,
   };
+}
+
+/**
+ * Liefert das angemeldete Konto oder leitet auf die Login-Seite um.
+ * Am Anfang jeder Seite, jeder Server Action und jedes Route Handlers
+ * aufrufen, die Daten lesen oder ändern – proxy.ts allein ist kein Schutz.
+ */
+export async function requireUser(): Promise<CurrentUser> {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  return user;
 }

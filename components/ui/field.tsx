@@ -20,7 +20,15 @@ type Frame = {
   field?: string;
   /** Schmales Feld für kurze Angaben wie Jahrgang oder Preis */
   narrow?: boolean;
+  /**
+   * Die Angabe stammt von der KI und wurde noch nicht angefasst (SPEC §6): Neben der
+   * Beschriftung steht leise «bitte prüfen».
+   */
+  mark?: boolean;
 };
+
+/** Der Vermerk an Angaben, die die KI gefüllt hat. */
+export const CHECK_MARK = "bitte prüfen";
 
 /** Meldung unter einem Feld oder einer Gruppe. */
 export function FieldError({ id, message }: { id?: string; message?: string | null }) {
@@ -40,13 +48,22 @@ function FieldFrame({
   error,
   field,
   narrow = false,
+  mark = false,
   children,
 }: Frame & { id: string; children: ReactNode }) {
   return (
     <div data-field={field}>
-      <label htmlFor={id} className="block font-medium">
-        {label}
-      </label>
+      {/* Hat der Vermerk neben einer langen Beschriftung keinen Platz, rutscht er darunter. */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <label htmlFor={id} className="block font-medium">
+          {label}
+        </label>
+        {mark ? (
+          <span id={`${id}-mark`} data-mark className="text-ink-muted">
+            {CHECK_MARK}
+          </span>
+        ) : null}
+      </div>
       {hint ? (
         <p id={`${id}-hint`} className="text-ink-muted">
           {hint}
@@ -58,8 +75,11 @@ function FieldFrame({
   );
 }
 
-function describedBy(id: string, hint: ReactNode, error?: string | null) {
-  return [hint ? `${id}-hint` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
+function describedBy(id: string, hint: ReactNode, error?: string | null, mark?: boolean) {
+  return (
+    [mark ? `${id}-mark` : "", hint ? `${id}-hint` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") ||
+    undefined
+  );
 }
 
 export function TextField({
@@ -68,16 +88,17 @@ export function TextField({
   error,
   field,
   narrow,
+  mark,
   className = "",
   ...props
 }: Frame & ComponentProps<"input">) {
   const id = useId();
   return (
-    <FieldFrame id={id} label={label} hint={hint} error={error} field={field} narrow={narrow}>
+    <FieldFrame id={id} label={label} hint={hint} error={error} field={field} narrow={narrow} mark={mark}>
       <input
         id={id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, hint, error)}
+        aria-describedby={describedBy(id, hint, error, mark)}
         className={`${FIELD_CLASS} ${className}`}
         {...props}
       />
@@ -95,20 +116,22 @@ export function TextAreaField({
   hint,
   error,
   field,
+  mark,
   minLines = 3,
   className = "",
   ...props
 }: Frame & { minLines?: number } & Omit<ComponentProps<"textarea">, "rows">) {
   const id = useId();
   return (
-    <FieldFrame id={id} label={label} hint={hint} error={error} field={field}>
+    <FieldFrame id={id} label={label} hint={hint} error={error} field={field} mark={mark}>
       <textarea
         id={id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, hint, error)}
+        aria-describedby={describedBy(id, hint, error, mark)}
         className={`${FIELD_BASE} field-sizing-content resize-none py-3 ${className}`}
         // Zeilen zu 28 px, dazu Innenabstand (2 × 12 px) und Rand (2 × 1 px)
-        style={{ minHeight: `calc(${minLines} * 1.75rem + 1.5rem + 2px)` }}
+        // … aber nie niedriger als ein einzeiliges Feld (56 px)
+        style={{ minHeight: `max(3.5rem, calc(${minLines} * 1.75rem + 1.5rem + 2px))` }}
         {...props}
       />
     </FieldFrame>

@@ -10,6 +10,7 @@ import {
   PASSWORD,
   SHOTS,
   answer,
+  byHand,
   check,
   checkRules,
   checkServerLog,
@@ -181,7 +182,7 @@ await shot("p3-01-keller-leer");
 console.log("— Wein erfassen: Prüfung der Eingaben —");
 await link("Wein erfassen").click();
 await page.waitForURL(`${BASE}/wein/neu`);
-await button("Speichern").waitFor();
+await byHand(page);
 check("Seite «Wein erfassen» öffnet sich", (await heading().textContent()).trim() === "Wein erfassen");
 check("Tab «Keller» bleibt aktiv", (await page.locator('nav a[aria-current="page"]').textContent()).trim() === "Keller");
 check("Vor der Farbe steht noch kein Glas da", await words("Sobald die Farbe gewählt ist, steht hier das passende Glas").isVisible());
@@ -206,8 +207,9 @@ await field("Jahrgang").fill("18");
 await choice("Rot").click();
 check("Farbe ist gewählt", await radio("Rot").isChecked());
 check(
-  "Glas erscheint sofort: Standard für Rotwein",
-  (await shows(words("RIEDEL Performance Cabernet / Merlot"))) && (await words("Standard-Empfehlung").isVisible()),
+  "Glas erscheint sofort: Standard für Rotwein, mit dem Hinweis, dass beim Speichern genauer gesucht wird",
+  (await shows(words("RIEDEL Performance Cabernet / Merlot"))) &&
+    (await words("Nicht auf Riedels Liste. Beim Speichern sucht die App das ähnlichste Glas.").isVisible()),
 );
 await field("Anzahl Flaschen").fill("0");
 await field("Preis pro Flasche in CHF").fill("abc");
@@ -295,7 +297,7 @@ await page.locator("nav").getByRole("link", { name: "Keller" }).click();
 await page.waitForURL(`${BASE}/`);
 await link("Wein erfassen").click();
 await page.waitForURL(`${BASE}/wein/neu`);
-await button("Speichern").waitFor();
+await byHand(page);
 check(
   "Nach einem Abstecher in die Merkliste ist der Entwurf noch da",
   (await field("Name des Weins").inputValue()) === "Riserva Prüfstein" && (await radio("Rot").isChecked()),
@@ -703,7 +705,7 @@ check("Der Keller zeigt das neue Glas beim anderen Nebbiolo", await shows(cards(
 
 await link("Wein erfassen").click();
 await page.waitForURL(`${BASE}/wein/neu`);
-await button("Speichern").waitFor();
+await byHand(page);
 check("Neues Formular ist leer", (await field("Name des Weins").inputValue()) === "" && (await page.getByText(/Dein Entwurf/).count()) === 0);
 await field("Name des Weins").fill("Roero");
 await choice("Rot").click();
@@ -722,9 +724,11 @@ check("«Behalten» lässt den Entwurf stehen", (await field("Name des Weins").i
 await button("Entwurf verwerfen").click();
 await answer(button("Ja, verwerfen"));
 check(
-  "«Ja, verwerfen» leert Formular und Speicher",
-  (await eventually(async () => (await field("Name des Weins").inputValue()) === "")) && (await draft()) === null && !(await radio("Rot").isChecked()),
+  "«Ja, verwerfen» leert den Speicher, und es geht wieder mit dem Foto los",
+  (await shows(button("Etikett fotografieren"))) && (await draft()) === null,
 );
+await byHand(page);
+check("Das Formular ist leer", (await field("Name des Weins").inputValue()) === "" && !(await radio("Rot").isChecked()));
 await field("Name des Weins").fill("Roero");
 await button("Abbrechen").click();
 check("«Abbrechen» beim Erfassen fragt nach", await shows(words("Eingaben verwerfen? Was du eingetippt hast, geht verloren.")));
@@ -772,7 +776,7 @@ await link("Zum Keller").click();
 await page.waitForURL(`${BASE}/`);
 await link("Wein erfassen").click();
 await page.waitForURL(`${BASE}/wein/neu`);
-await button("Speichern").waitFor();
+await byHand(page);
 await field("Name des Weins").fill("Netzwein");
 await choice("Weiss").click();
 await context.setOffline(true);
@@ -784,7 +788,13 @@ await checkRules(page, "Wein erfassen ohne Netz");
 await context.setOffline(false);
 check("Mit Netz verschwindet der Hinweis", await gone(page.getByText(/Dein Handy hat gerade keine Verbindung\./)));
 await save();
-check("Danach klappt das Speichern", (await heading().textContent()).trim() === "Netzwein" && (await words("Standard-Empfehlung").isVisible()));
+// Der Wein steht nicht auf Riedels Liste: Seit Phase 4 fragt die App beim Speichern die KI
+// (im Prüflauf: den Stellvertreter). Antwortet sie nicht, bleibt es bei der Standard-Empfehlung.
+check(
+  "Danach klappt das Speichern",
+  (await heading().textContent()).trim() === "Netzwein" &&
+    (await seen(page.getByText(/^(Standard-Empfehlung|Nicht auf Riedels Liste\. Am ähnlichsten: .+)$/)).first().isVisible()),
+);
 await context.setOffline(true);
 await button("Eine Flasche in Uetikon entnehmen").click();
 check(

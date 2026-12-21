@@ -210,6 +210,20 @@ export async function cellarReady(page, options = {}) {
 }
 
 /**
+ * «Wein erfassen» beginnt seit Phase 4 mit dem Foto. Für alles, was nur das Formular
+ * braucht: «Ohne Foto erfassen» und warten, bis das Formular dasteht. Liegt ein Entwurf
+ * bereit, steht das Formular schon da.
+ */
+export async function byHand(page) {
+  // Verlassene Seiten bleiben unsichtbar im Dokument: nur nehmen, was zu sehen ist.
+  const manual = page.getByRole("button", { name: "Ohne Foto erfassen", exact: true }).filter({ visible: true });
+  const save = page.getByRole("button", { name: "Speichern", exact: true }).filter({ visible: true });
+  await manual.or(save).first().waitFor();
+  if (await manual.isVisible()) await manual.click();
+  await save.waitFor();
+}
+
+/**
  * Auf eine Rückfrage antworten wie ein Mensch: nicht im selben Augenblick. Kurz nach dem
  * Aufklappen zählt ein Tipp auf «Ja, …» oder «Abbrechen» nicht – Schutz vor doppeltem
  * Antippen (components/ui/confirm.tsx).

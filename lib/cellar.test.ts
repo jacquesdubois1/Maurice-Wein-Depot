@@ -10,6 +10,7 @@ import {
   searchWords,
   sortCellar,
   stockLine,
+  wineDrinkStatus,
   type CellarWine,
 } from "./cellar";
 
@@ -29,6 +30,9 @@ function wine(overrides: Partial<CellarWine> & Pick<CellarWine, "id" | "name">):
     sparkling: false,
     sweet: false,
     glass: "cabernet_merlot",
+    label_photo_path: null,
+    info_drink_from: null,
+    info_drink_until: null,
     stock: [],
     ...overrides,
   };
@@ -103,7 +107,7 @@ describe("Flaschen zählen", () => {
 });
 
 describe("Suche", () => {
-  const search = (text: string) => ids(filterCellar(CELLAR, { ...NO_FILTER, showEmpty: true, search: text }));
+  const search = (text: string) => ids(filterCellar(CELLAR, { ...NO_FILTER, showEmpty: true, search: text }, 2026));
 
   it("findet über Produzent, Name, Region und Rebsorte (SPEC §8)", () => {
     expect(search("Vajra")).toEqual(["barolo"]);
@@ -151,40 +155,43 @@ describe("Suche", () => {
 
 describe("Filter", () => {
   it("blendet ausgetrunkene Weine aus, solange der Schalter aus ist", () => {
-    expect(ids(filterCellar(CELLAR, NO_FILTER))).toEqual(["lynch", "arvine", "barolo"]);
-    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, showEmpty: true }))).toEqual(ids(CELLAR));
+    expect(ids(filterCellar(CELLAR, NO_FILTER, 2026))).toEqual(["lynch", "arvine", "barolo"]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, showEmpty: true }, 2026))).toEqual(ids(CELLAR));
   });
 
   it("zeigt mit Lagerort nur Weine, von denen dort Flaschen liegen", () => {
-    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, locationId: UETIKON.id }))).toEqual(["lynch", "barolo"]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, locationId: UETIKON.id }, 2026))).toEqual(["lynch", "barolo"]);
     // Vom Barolo steht in Bern eine Zeile mit null Flaschen: Er liegt dort nicht.
-    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, locationId: BERN.id }))).toEqual(["lynch", "arvine"]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, locationId: BERN.id }, 2026))).toEqual(["lynch", "arvine"]);
   });
 
   it("zeigt mit Lagerort und «Ausgetrunkene anzeigen» auch, was dort einmal lag", () => {
-    const uetikon = filterCellar(CELLAR, { ...NO_FILTER, locationId: UETIKON.id, showEmpty: true });
+    const uetikon = filterCellar(CELLAR, { ...NO_FILTER, locationId: UETIKON.id, showEmpty: true }, 2026);
     expect(ids(uetikon)).toEqual(["lynch", "barolo", "emilion"]);
-    const bern = filterCellar(CELLAR, { ...NO_FILTER, locationId: BERN.id, showEmpty: true });
+    const bern = filterCellar(CELLAR, { ...NO_FILTER, locationId: BERN.id, showEmpty: true }, 2026);
     expect(ids(bern)).toEqual(["lynch", "arvine"]);
   });
 
   it("filtert nach Farbe und nach Glas", () => {
-    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, color: "weiss" }))).toEqual(["arvine"]);
-    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, color: "rose" }))).toEqual([]);
-    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, glass: "pinot_noir" }))).toEqual(["barolo"]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, color: "weiss" }, 2026))).toEqual(["arvine"]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, color: "rose" }, 2026))).toEqual([]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, glass: "pinot_noir" }, 2026))).toEqual(["barolo"]);
   });
 
   it("verbindet Suche und Filter", () => {
     expect(
-      ids(filterCellar(CELLAR, { search: "merlot", locationId: UETIKON.id, color: "rot", glass: "", showEmpty: false })),
+      ids(filterCellar(CELLAR, { search: "merlot", locationId: UETIKON.id, color: "rot", glass: "", drink: "", showEmpty: false }, 2026)),
     ).toEqual(["lynch"]);
   });
 
   it("nennt die eingestellten Filter in Worten", () => {
     expect(filterSummary(NO_FILTER, LOCATIONS)).toEqual([]);
     expect(
-      filterSummary({ search: "x", locationId: BERN.id, color: "rose", glass: "syrah_shiraz", showEmpty: true }, LOCATIONS),
-    ).toEqual(["Bern", "Rosé", "Glas Syrah / Shiraz", "mit Ausgetrunkenen"]);
+      filterSummary(
+        { search: "x", locationId: BERN.id, color: "rose", glass: "syrah_shiraz", drink: "bald", showEmpty: true },
+        LOCATIONS,
+      ),
+    ).toEqual(["Bern", "Rosé", "Glas Syrah / Shiraz", "Bald trinken", "mit Ausgetrunkenen"]);
     // Ein Lagerort, den es nicht mehr gibt, wird nicht genannt.
     expect(filterSummary({ ...NO_FILTER, locationId: "weg" }, LOCATIONS)).toEqual([]);
   });
@@ -235,13 +242,13 @@ describe("Anzeige", () => {
   });
 
   it("zeigt oben die Gesamtzahl der Flaschen", () => {
-    const shown = filterCellar(CELLAR, NO_FILTER);
+    const shown = filterCellar(CELLAR, NO_FILTER, 2026);
     expect(cellarHeadline(shown, NO_FILTER, LOCATIONS)).toEqual({ bottles: "10 Flaschen", wines: "3 Weine" });
   });
 
   it("zeigt mit Ort-Filter die Zahl an diesem Ort", () => {
     const filter = { ...NO_FILTER, locationId: UETIKON.id };
-    expect(cellarHeadline(filterCellar(CELLAR, filter), filter, LOCATIONS)).toEqual({
+    expect(cellarHeadline(filterCellar(CELLAR, filter, 2026), filter, LOCATIONS)).toEqual({
       bottles: "5 Flaschen in Uetikon",
       wines: "2 Weine",
     });
@@ -249,10 +256,36 @@ describe("Anzeige", () => {
 
   it("zählt nur, was gerade angezeigt wird", () => {
     const filter = { ...NO_FILTER, search: "arvine" };
-    expect(cellarHeadline(filterCellar(CELLAR, filter), filter, LOCATIONS)).toEqual({
+    expect(cellarHeadline(filterCellar(CELLAR, filter, 2026), filter, LOCATIONS)).toEqual({
       bottles: "3 Flaschen",
       wines: "1 Wein",
     });
     expect(cellarHeadline([], NO_FILTER, LOCATIONS)).toEqual({ bottles: "0 Flaschen", wines: "0 Weine" });
+  });
+});
+
+describe("Trinkreife im Keller (SPEC §8)", () => {
+  const young = wine({ id: "jung", name: "Jung", info_drink_from: 2029, info_drink_until: 2040, stock: [{ locationId: UETIKON.id, count: 1 }] });
+  const ready = wine({ id: "reif", name: "Reif", info_drink_from: 2022, info_drink_until: 2030, stock: [{ locationId: UETIKON.id, count: 1 }] });
+  const late = wine({ id: "spät", name: "Spät", info_drink_from: 2015, info_drink_until: 2026, stock: [{ locationId: UETIKON.id, count: 1 }] });
+  const unknown = wine({ id: "ohne", name: "Ohne", stock: [{ locationId: UETIKON.id, count: 1 }] });
+  const all = [young, ready, late, unknown];
+
+  it("ergibt sich aus dem Trinkfenster und dem laufenden Jahr", () => {
+    expect(all.map((item) => wineDrinkStatus(item, 2026))).toEqual(["lagern", "reif", "bald", null]);
+    expect(wineDrinkStatus(young, 2029)).toBe("reif");
+  });
+
+  it("filtert nach Trinkreife – Weine ohne Trinkfenster passen zu keiner", () => {
+    const by = (drink: "lagern" | "reif" | "bald") => ids(filterCellar(all, { ...NO_FILTER, drink }, 2026));
+    expect(by("lagern")).toEqual(["jung"]);
+    expect(by("reif")).toEqual(["reif"]);
+    expect(by("bald")).toEqual(["spät"]);
+    expect(ids(filterCellar(all, NO_FILTER, 2026))).toEqual(["jung", "reif", "spät", "ohne"]);
+  });
+
+  it("zählt als eingestellter Filter und steht auf dem Knopf", () => {
+    expect(isNarrowed({ ...NO_FILTER, drink: "reif" })).toBe(true);
+    expect(filterSummary({ ...NO_FILTER, drink: "bald" }, LOCATIONS)).toEqual(["Bald trinken"]);
   });
 });

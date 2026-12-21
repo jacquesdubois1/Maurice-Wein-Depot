@@ -20,7 +20,7 @@ export type WineStock = { locationId: string; count: number; detail: string | nu
 const PAGE = 1000;
 
 const CELLAR_COLUMNS =
-  "id, producer, name, vintage, country, region, appellation, grapes, color, sparkling, sweet, glass, stock(location_id, bottle_count)";
+  "id, producer, name, vintage, country, region, appellation, grapes, color, sparkling, sweet, glass, label_photo_path, info_drink_from, info_drink_until, stock(location_id, bottle_count)";
 
 /** Alle Weine des Kontos für die Liste im Keller, fertig sortiert. */
 export async function getCellar(): Promise<CellarWine[]> {

@@ -1,5 +1,6 @@
 // Prüft supabase/schema.sql gegen die laufende lokale Umgebung:
-// Login, Standard-Lagerorte, Row Level Security und die wichtigsten Regeln.
+// Login, Standard-Lagerorte, Row Level Security, die Funktionen, das Tageslimit
+// und die Regeln für die Etikett-Fotos.
 //
 //   tools/local-supabase/start.sh
 //   node tools/local-supabase/check.mjs
@@ -341,6 +342,117 @@ try {
     check("Wein löschen nimmt seinen Bestand mit", removed.data?.length === 1 && orphans.count === 0, describe(removed.error));
   }
 
+  console.log("Foto, Wein-Info und Bestand erhöhen (Funktionen)");
+  {
+    const photo = `${a.id}/00000000-0000-4000-8000-00000000000a.jpg`;
+    const made = await a.client.rpc("create_wine", {
+      p_wine: wine({
+        name: "Funktion Info",
+        label_photo_path: photo,
+        info_description: "Kräftig und würzig.",
+        info_food: ["Lamm", "Hartkäse"],
+        info_drink_from: 2026,
+        info_drink_until: 2032,
+        info_source: "ki",
+      }),
+      p_stock: [{ location_id: aLocations[0].id, bottle_count: 2, location_detail: "Regal 1" }],
+    });
+    const id = made.data;
+    const read = async () => (await a.client.from("wines").select("*").eq("id", id ?? "").maybeSingle()).data;
+    const change = (fields) =>
+      a.client.rpc("update_wine", { p_wine_id: id, p_wine: wine({ name: "Funktion Info", ...fields }), p_stock: [] });
+
+    const plain = await change({ producer: "Neu" });
+    const kept = await read();
+    check(
+      "update_wine ohne Foto und Wein-Info lässt beides stehen",
+      plain.data === true &&
+        kept?.producer === "Neu" &&
+        kept.label_photo_path === photo &&
+        kept.info_description === "Kräftig und würzig." &&
+        kept.info_food.join("|") === "Lamm|Hartkäse" &&
+        kept.info_drink_until === 2032 &&
+        kept.info_source === "ki",
+      describe(made.error ?? plain.error),
+    );
+
+    const info = await change({ info_description: "Von Hand geschrieben.", info_source: "bearbeitet" });
+    const edited = await read();
+    check(
+      "update_wine mit Wein-Info ersetzt alle ihre Angaben, das Foto bleibt",
+      info.data === true &&
+        edited?.info_description === "Von Hand geschrieben." &&
+        edited.info_source === "bearbeitet" &&
+        edited.info_food.length === 0 &&
+        edited.info_drink_from === null &&
+        edited.info_drink_until === null &&
+        edited.label_photo_path === photo,
+      describe(info.error),
+    );
+
+    const noPhoto = await change({ label_photo_path: null });
+    const bare = await read();
+    check(
+      "update_wine mit Foto entfernt oder setzt das Foto, die Wein-Info bleibt",
+      noPhoto.data === true && bare?.label_photo_path === null && bare.info_description === "Von Hand geschrieben.",
+      describe(noPhoto.error),
+    );
+
+    const backwards = await change({ info_drink_from: 2030, info_drink_until: 2020, info_source: "bearbeitet" });
+    check("Trinkfenster: «ab» nach «bis» wird abgelehnt", backwards.error?.code === "23514", describe(backwards.error));
+
+    const more = await a.client.rpc("add_bottles", {
+      p_wine_id: id,
+      p_stock: [
+        { location_id: aLocations[0].id, bottle_count: 3 },
+        { location_id: aLocations[1].id, bottle_count: 1, location_detail: " Kiste " },
+      ],
+    });
+    const stock = id ? await stockOf(id) : {};
+    check(
+      "add_bottles legt Flaschen dazu, auch an einem neuen Ort, und lässt den Vermerk stehen",
+      more.data === true &&
+        stock[aLocations[0].id]?.bottle_count === 5 &&
+        stock[aLocations[0].id]?.location_detail === "Regal 1" &&
+        stock[aLocations[1].id]?.bottle_count === 1 &&
+        stock[aLocations[1].id]?.location_detail === "Kiste",
+      describe(more.error),
+    );
+
+    const foreign = await b.client.rpc("add_bottles", {
+      p_wine_id: id,
+      p_stock: [{ location_id: bLocations[0].id, bottle_count: 1 }],
+    });
+    const gone = await a.client.rpc("add_bottles", {
+      p_wine_id: "00000000-0000-4000-8000-000000000003",
+      p_stock: [{ location_id: aLocations[0].id, bottle_count: 1 }],
+    });
+    check(
+      "add_bottles bei fremdem oder gelöschtem Wein: false, nichts ändert sich",
+      foreign.data === false && gone.data === false && (await stockOf(id))[aLocations[0].id]?.bottle_count === 5,
+      describe(foreign.error ?? gone.error),
+    );
+
+    const foreignPlace = await a.client.rpc("add_bottles", {
+      p_wine_id: id,
+      p_stock: [
+        { location_id: aLocations[0].id, bottle_count: 1 },
+        { location_id: bLocations[0].id, bottle_count: 1 },
+      ],
+    });
+    const tooMany = await a.client.rpc("add_bottles", {
+      p_wine_id: id,
+      p_stock: [{ location_id: aLocations[0].id, bottle_count: 10000 }],
+    });
+    check(
+      "add_bottles mit fremdem Lagerort oder unsinniger Anzahl: Fehler, und es wird nichts halb gebucht",
+      foreignPlace.error?.code === "23503" &&
+        tooMany.error?.code === "22023" &&
+        (await stockOf(id))[aLocations[0].id]?.bottle_count === 5,
+      describe(foreignPlace.error ?? tooMany.error),
+    );
+  }
+
   console.log("Merkliste und Glas-Regeln");
   {
     const wish = await a.client.from("wishlist").insert({ name: "Nur ein Name" }).select().single();
@@ -386,6 +498,133 @@ try {
     check("keepalive ist nicht direkt lesbar", keepaliveRead.error?.code === "42501", describe(keepaliveRead.error));
   }
 
+  console.log("Tageslimit der KI-Aufrufe");
+  {
+    // Gezählt wird über alle Konten: Für die Prüfung beginnt der Tag leer.
+    const clear = () => admin.from("ai_usage").delete().not("day", "is", null);
+    await clear();
+    const first = await a.client.rpc("use_ai_call");
+    check("use_ai_call zählt den ersten Aufruf des Tages", first.data === 1, describe(first.error));
+    let last = first;
+    for (let call = 2; call <= 25; call += 1) last = await a.client.rpc("use_ai_call");
+    for (let call = 26; call <= 38; call += 1) last = await b.client.rpc("use_ai_call");
+    check("Zwei Konten zählen zusammen", last.data === 38, describe(last.error));
+
+    // Fünf Aufrufe gleichzeitig, zwei Plätze frei: Genau zwei kommen durch.
+    const rush = await Promise.all([1, 2, 3, 4, 5].map((n) => (n % 2 ? a : b).client.rpc("use_ai_call")));
+    const granted = rush.map((result) => result.data).filter((value) => value !== null).sort();
+    check(
+      "Bei 40 ist Schluss – auch wenn mehrere gleichzeitig fragen",
+      rush.every((result) => !result.error) && granted.join() === "39,40",
+      `erhalten: ${rush.map((result) => result.data ?? "null").join(", ")}`,
+    );
+    const overA = await a.client.rpc("use_ai_call");
+    const overB = await b.client.rpc("use_ai_call");
+    check(
+      "Danach bekommt kein Konto mehr einen Aufruf, und es wird nichts mehr gezählt",
+      !overA.error && overA.data === null && !overB.error && overB.data === null,
+      describe(overA.error ?? overB.error),
+    );
+    const own = await a.client.from("ai_usage").select("call_count");
+    const all = await admin.from("ai_usage").select("call_count");
+    const total = (all.data ?? []).reduce((sum, row) => sum + row.call_count, 0);
+    check(
+      "Jedes Konto sieht nur seinen eigenen Zähler",
+      own.data?.length === 1 && own.data[0].call_count >= 25 && total === 40,
+      describe(own.error ?? all.error),
+    );
+
+    await admin.from("ai_usage").update({ day: "2000-01-01" }).not("day", "is", null);
+    const nextDay = await a.client.rpc("use_ai_call");
+    check("Am nächsten Tag beginnt die Zählung neu", nextDay.data === 1, describe(nextDay.error));
+    await clear();
+  }
+
+  console.log("Etikett-Fotos (Regeln aus schema.sql, Dienst: lokaler Stellvertreter)");
+  {
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]);
+    const jpeg = new Blob([bytes], { type: "image/jpeg" });
+    const mine = `${a.id}/00000000-0000-4000-8000-0000000000f1.jpg`;
+    const labelsOf = (client) => client.storage.from("labels");
+
+    const ticket = await labelsOf(a.client).createSignedUploadUrl(mine);
+    const uploaded = ticket.data
+      ? await labelsOf(newClient()).uploadToSignedUrl(mine, ticket.data.token, jpeg, { cacheControl: "31536000" })
+      : { error: ticket.error };
+    check(
+      "Hochladen in den eigenen Ordner über eine signierte Adresse",
+      !ticket.error && !uploaded.error && uploaded.data?.fullPath === `labels/${mine}`,
+      describe(ticket.error ?? uploaded.error),
+    );
+
+    const intoForeign = await labelsOf(a.client).createSignedUploadUrl(`${b.id}/fremd.jpg`);
+    const intoRoot = await labelsOf(a.client).createSignedUploadUrl("ohne-ordner.jpg");
+    const withoutLogin = await labelsOf(newClient()).createSignedUploadUrl(`${a.id}/anonym.jpg`);
+    check(
+      "Kein Hochladen in fremde Ordner, ohne Ordner oder ohne Login",
+      Boolean(intoForeign.error) && Boolean(intoRoot.error) && Boolean(withoutLogin.error),
+      "eine Adresse wurde ausgestellt",
+    );
+
+    const textTicket = await labelsOf(a.client).createSignedUploadUrl(`${a.id}/notiz.txt`);
+    const text = textTicket.data
+      ? await labelsOf(newClient()).uploadToSignedUrl(
+          `${a.id}/notiz.txt`,
+          textTicket.data.token,
+          new Blob(["kein Bild"], { type: "text/plain" }),
+        )
+      : { error: null };
+    check("Der Bucket nimmt nur Bilder an", Boolean(text.error), "Textdatei wurde angenommen");
+
+    const view = await labelsOf(a.client).createSignedUrl(mine, 600);
+    const shown = view.data ? await fetch(view.data.signedUrl) : null;
+    const shownBytes = shown?.ok ? new Uint8Array(await shown.arrayBuffer()) : null;
+    check(
+      "Ansehen über eine signierte Adresse, ohne Login",
+      shown?.status === 200 &&
+        shown.headers.get("content-type") === "image/jpeg" &&
+        shown.headers.get("cache-control") === "max-age=31536000" &&
+        shownBytes?.join() === bytes.join(),
+      describe(view.error) + (shown ? ` · HTTP ${shown.status}` : ""),
+    );
+    const tampered = view.data ? await fetch(`${view.data.signedUrl.slice(0, -3)}abc`) : null;
+    check("Eine veränderte Adresse zeigt nichts", tampered !== null && !tampered.ok, `HTTP ${tampered?.status}`);
+
+    const several = await labelsOf(a.client).createSignedUrls([mine, `${a.id}/gibt-es-nicht.jpg`], 600);
+    check(
+      "Mehrere Adressen auf einmal: nur für Fotos, die es gibt",
+      several.data?.length === 2 &&
+        Boolean(several.data[0].signedUrl) &&
+        several.data[1].signedUrl === null &&
+        Boolean(several.data[1].error),
+      describe(several.error),
+    );
+
+    const foreignView = await labelsOf(b.client).createSignedUrl(mine, 600);
+    const foreignMany = await labelsOf(b.client).createSignedUrls([mine], 600);
+    const foreignLoad = await labelsOf(b.client).download(mine);
+    const foreignRemove = await labelsOf(b.client).remove([mine]);
+    const stillThere = await labelsOf(a.client).download(mine);
+    check(
+      "Ein anderes Konto kann das Foto weder ansehen noch herunterladen noch löschen",
+      Boolean(foreignView.error) &&
+        foreignMany.data?.[0]?.signedUrl === null &&
+        Boolean(foreignLoad.error) &&
+        foreignRemove.data?.length === 0 &&
+        !stillThere.error &&
+        stillThere.data?.size === bytes.length,
+      describe(stillThere.error),
+    );
+
+    const removed = await labelsOf(a.client).remove([mine]);
+    const after = view.data ? await fetch(view.data.signedUrl) : null;
+    check(
+      "Das eigene Foto lässt sich löschen; die alte Adresse zeigt dann nichts mehr",
+      removed.data?.length === 1 && after?.status === 404,
+      describe(removed.error),
+    );
+  }
+
   console.log("Ohne Login");
   {
     const anon = newClient();
@@ -401,6 +640,8 @@ try {
       ["update_wine", { p_wine_id: nobody, p_wine: wine(), p_stock: [] }],
       ["adjust_stock", { p_wine_id: nobody, p_location_id: nobody, p_delta: 1 }],
       ["move_stock", { p_wine_id: nobody, p_from: nobody, p_to: cellarWineId, p_count: 1 }],
+      ["add_bottles", { p_wine_id: nobody, p_stock: [] }],
+      ["use_ai_call", {}],
     ]) {
       const call = await anon.rpc(name, args);
       check(`${name}: kein Zugriff`, call.error?.code === "42501", describe(call.error));

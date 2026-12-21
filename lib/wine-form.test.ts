@@ -10,10 +10,12 @@ import {
   glassInputFromForm,
   parseCount,
   parseDraft,
+  parseFood,
   parseGrapes,
   parsePrice,
   parseWineForm,
   sameFormValues,
+  sameInfo,
   serializeDraft,
   stockChanges,
   wineToFormValues,
@@ -434,6 +436,14 @@ describe("Bearbeiten", () => {
     notes: null,
     glass: "riesling",
     glass_source: "riedel_liste",
+    label_photo_path: null,
+    info_description: null,
+    info_serving_temp: null,
+    info_decant: null,
+    info_food: [] as string[],
+    info_drink_from: null,
+    info_drink_until: null,
+    info_source: null,
   } as const;
 
   it("füllt das Formular mit dem gespeicherten Wein", () => {
@@ -589,5 +599,152 @@ describe("Entwurf", () => {
     expect(formatDraftTime(new Date(2026, 0, 5, 8, 5).toISOString(), new Date(2026, 0, 5, 9, 0))).toBe(
       "heute um 08:05 Uhr",
     );
+  });
+});
+
+describe("Wein-Info im Formular", () => {
+  const info = {
+    infoDescription: "  Kräftiger Rotwein mit reifer Frucht.\r\nLange im Abgang.  ",
+    infoServingTemp: " 16–18 °C ",
+    infoDecant: "1 Stunde dekantieren",
+    infoFood: "Lamm, Rindsbraten; Hartkäse\nlamm",
+    infoDrinkFrom: "2026",
+    infoDrinkUntil: "2034",
+  };
+
+  it("liest die sechs Angaben", () => {
+    const result = parseWineForm(form({ ...info, infoAi: true }), OPTIONS);
+    expect(result.ok && result.info).toEqual({
+      info_description: "Kräftiger Rotwein mit reifer Frucht.\nLange im Abgang.",
+      info_serving_temp: "16–18 °C",
+      info_decant: "1 Stunde dekantieren",
+      info_food: ["Lamm", "Rindsbraten", "Hartkäse"],
+      info_drink_from: 2026,
+      info_drink_until: 2034,
+      info_source: "ki",
+    });
+  });
+
+  it("ohne Angaben gibt es keine Wein-Info – auch wenn sie als KI-Einschätzung vermerkt war", () => {
+    const result = parseWineForm(form({ infoAi: true }), OPTIONS);
+    expect(result.ok && result.info).toEqual({
+      info_description: null,
+      info_serving_temp: null,
+      info_decant: null,
+      info_food: [],
+      info_drink_from: null,
+      info_drink_until: null,
+      info_source: null,
+    });
+  });
+
+  it("von Hand geschrieben oder geändert heisst «bearbeitet»", () => {
+    const result = parseWineForm(form({ infoServingTemp: "kühl" }), OPTIONS);
+    expect(result.ok && result.info.info_source).toBe("bearbeitet");
+  });
+
+  it("nimmt ein halbes Trinkfenster an", () => {
+    const result = parseWineForm(form({ infoDrinkUntil: "2030" }), OPTIONS);
+    expect(result.ok && [result.info.info_drink_from, result.info.info_drink_until]).toEqual([null, 2030]);
+  });
+
+  it("prüft die Jahre des Trinkfensters", () => {
+    expect(errorsOf(form({ infoDrinkFrom: "26" }))).toEqual({ infoDrinkFrom: FORM_MESSAGES.drinkFormat });
+    expect(errorsOf(form({ infoDrinkUntil: "bald" }))).toEqual({ infoDrinkUntil: FORM_MESSAGES.drinkFormat });
+    expect(errorsOf(form({ infoDrinkFrom: "1700" }))).toEqual({ infoDrinkFrom: FORM_MESSAGES.drinkRange });
+    expect(errorsOf(form({ infoDrinkFrom: "2034", infoDrinkUntil: "2030" }))).toEqual({
+      infoDrinkUntil: FORM_MESSAGES.drinkOrder,
+    });
+    expect(errorsOf(form({ infoDrinkFrom: "2030", infoDrinkUntil: "2030" }))).toEqual({});
+  });
+
+  it("begrenzt Länge und Zahl der Angaben", () => {
+    expect(errorsOf(form({ infoDescription: "x".repeat(1001) }))).toHaveProperty("infoDescription");
+    expect(errorsOf(form({ infoFood: "a,b,c,d,e,f,g,h,i" }))).toEqual({ infoFood: FORM_MESSAGES.food });
+    expect(errorsOf(form({ infoFood: "x".repeat(61) }))).toHaveProperty("infoFood");
+    expect(errorsOf(form({ infoFood: "a,b,c,d,e,f,g,h" }))).toEqual({});
+  });
+
+  it("Gerichte: getrennt mit Komma, Strichpunkt oder Zeilenumbruch, jedes nur einmal", () => {
+    expect(parseFood("Lamm,  Wild ;Käse\nLAMM, ")).toEqual(["Lamm", "Wild", "Käse"]);
+    expect(parseFood(" , ; ")).toEqual([]);
+    // «und» gehört zum Gericht: «Käse und Brot» ist eines
+    expect(parseFood("Käse und Brot")).toEqual(["Käse und Brot"]);
+  });
+
+  it("merkt, ob die Wein-Info geändert wurde", () => {
+    const before = form(info);
+    expect(sameInfo(before, { ...before, infoServingTemp: "16–18 °C" })).toBe(true);
+    expect(sameInfo(before, { ...before, name: "Anderer Name" })).toBe(true);
+    expect(sameInfo(before, { ...before, infoDecant: "" })).toBe(false);
+  });
+
+  it("füllt das Formular mit der gespeicherten Wein-Info und dem Foto", () => {
+    const values = wineToFormValues(
+      {
+        producer: null,
+        name: "Barolo",
+        vintage: 2019,
+        country: null,
+        region: null,
+        appellation: null,
+        grapes: [],
+        color: "rot",
+        sparkling: false,
+        sweet: false,
+        oaked: null,
+        source_type: "gekauft",
+        purchased_at: null,
+        purchase_price: null,
+        gift_from: null,
+        rating: null,
+        notes: null,
+        glass: "pinot_noir",
+        glass_source: "riedel_liste",
+        label_photo_path: "konto/foto.jpg",
+        info_description: "Kräftig.",
+        info_serving_temp: "18 °C",
+        info_decant: null,
+        info_food: ["Trüffel", "Brasato"],
+        info_drink_from: 2027,
+        info_drink_until: null,
+        info_source: "ki",
+      },
+      [],
+    );
+    expect(values).toMatchObject({
+      photoPath: "konto/foto.jpg",
+      infoDescription: "Kräftig.",
+      infoServingTemp: "18 °C",
+      infoDecant: "",
+      infoFood: "Trüffel, Brasato",
+      infoDrinkFrom: "2027",
+      infoDrinkUntil: "",
+      infoAi: true,
+      aiFields: [],
+    });
+  });
+
+  it("fremde Daten: unbekannte Markierungen fallen weg, das Foto bleibt Text", () => {
+    const values = coerceWineFormValues({
+      photoPath: 42,
+      infoAi: "ja",
+      aiFields: ["name", "passwort", 7, "infoFood"],
+      infoDrinkFrom: 2030,
+    });
+    expect(values.photoPath).toBe("");
+    expect(values.infoAi).toBe(false);
+    expect(values.aiFields).toEqual(["name", "infoFood"]);
+    expect(values.infoDrinkFrom).toBe("");
+  });
+
+  it("ein Entwurf aus der Zeit vor dem Etikett-Scan lässt sich weiter lesen", () => {
+    const old = { ...form({ name: "Alt" }) } as Record<string, unknown>;
+    for (const key of ["photoPath", "infoDescription", "infoAi", "aiFields"]) delete old[key];
+    const json = JSON.stringify({ version: 1, savedAt: "2026-12-01T10:00:00.000Z", values: old });
+    const draft = parseDraft(json, LOCATIONS);
+    expect(draft?.values.name).toBe("Alt");
+    expect(draft?.values.photoPath).toBe("");
+    expect(draft?.values.aiFields).toEqual([]);
   });
 });

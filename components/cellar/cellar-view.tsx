@@ -7,6 +7,8 @@ import { Bottle } from "@/components/drawings/bottle";
 import { ChevronDownIcon, GlassIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { CheckboxField, SelectField, TextField } from "@/components/ui/field";
+import { DrinkBadge } from "@/components/wine/drink-badge";
+import { LabelPhoto } from "@/components/wine/label-photo";
 import {
   NO_FILTER,
   bottleCount,
@@ -15,11 +17,14 @@ import {
   filterSummary,
   isNarrowed,
   stockLine,
+  wineDrinkStatus,
   type CellarFilter,
   type CellarLocation,
   type CellarWine,
 } from "@/lib/cellar";
+import { DRINK_STATUSES, DRINK_STATUS_NAMES, type DrinkStatus } from "@/lib/drinking";
 import { GLASS_KEYS, GLASS_SHORT_NAMES, type GlassKey, type WineColor } from "@/lib/glasses";
+import { thumbPath } from "@/lib/photos";
 import { COLOR_NAMES, wineKind, wineTitle } from "@/lib/wine-text";
 
 const COLORS: WineColor[] = ["rot", "weiss", "rose"];
@@ -32,9 +37,15 @@ const COLORS: WineColor[] = ["rot", "weiss", "rose"];
 export function CellarView({
   wines,
   locations,
+  thumbs,
+  year,
 }: {
   wines: CellarWine[];
   locations: CellarLocation[];
+  /** Signierte Adressen der kleinen Etikett-Bilder (Pfad → Adresse) */
+  thumbs: Record<string, string>;
+  /** Das laufende Jahr, für die Trinkreife */
+  year: number;
 }) {
   const [chosen, setChosen] = useState<CellarFilter>(NO_FILTER);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -48,7 +59,10 @@ export function CellarView({
         : { ...chosen, locationId: "" },
     [chosen, locations],
   );
-  const shown = useMemo(() => filterCellar(wines, filter), [wines, filter]);
+  const shown = useMemo(() => filterCellar(wines, filter, year), [wines, filter, year]);
+  // Sobald ein Wein ein Foto hat, ist die Spalte links bei allen gleich breit:
+  // So beginnt der Text auf jeder Karte an derselben Stelle.
+  const withPhotos = useMemo(() => wines.some((wine) => wine.label_photo_path), [wines]);
   const headline = cellarHeadline(shown, filter, locations);
   const summary = filterSummary(filter, locations);
   const anythingSet = isNarrowed(filter) || filter.showEmpty;
@@ -137,6 +151,18 @@ export function CellarView({
                 </option>
               ))}
             </SelectField>
+            <SelectField
+              label="Trinkreife"
+              value={filter.drink}
+              onChange={(event) => set({ drink: event.target.value as DrinkStatus | "" })}
+            >
+              <option value="">Alle</option>
+              {DRINK_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {DRINK_STATUS_NAMES[status]}
+                </option>
+              ))}
+            </SelectField>
             <CheckboxField
               label="Ausgetrunkene anzeigen"
               checked={filter.showEmpty}
@@ -156,7 +182,13 @@ export function CellarView({
         <ul className="mt-5 space-y-3">
           {shown.map((wine) => (
             <li key={wine.id}>
-              <WineCard wine={wine} locations={locations} />
+              <WineCard
+                wine={wine}
+                locations={locations}
+                thumbs={thumbs}
+                year={year}
+                photoColumn={withPhotos}
+              />
             </li>
           ))}
         </ul>
@@ -177,14 +209,49 @@ export function CellarView({
 }
 
 /** Ein Wein in der Liste. Die ganze Karte führt zum Wein. */
-function WineCard({ wine, locations }: { wine: CellarWine; locations: CellarLocation[] }) {
+function WineCard({
+  wine,
+  locations,
+  thumbs,
+  year,
+  photoColumn,
+}: {
+  wine: CellarWine;
+  locations: CellarLocation[];
+  thumbs: Record<string, string>;
+  year: number;
+  photoColumn: boolean;
+}) {
   const empty = bottleCount(wine) === 0;
+  const status = wineDrinkStatus(wine, year);
+  const thumb = wine.label_photo_path ? thumbPath(wine.label_photo_path) : null;
+  const bottle = <Bottle color={wine.color} label={wineKind(wine)} className="h-28" />;
   return (
     <Link
       href={`/wein/${wine.id}`}
       className="flex gap-4 rounded-2xl border border-line bg-surface p-4 shadow-card transition-colors active:bg-raised"
     >
-      <Bottle color={wine.color} label={wineKind(wine)} className="h-28" />
+      {photoColumn ? (
+        <div className="flex w-20 shrink-0 justify-center">
+          {thumb ? (
+            // Das Bild schmückt nur: Der Name des Weins steht daneben.
+            <LabelPhoto
+              key={thumb}
+              path={thumb}
+              url={thumbs[thumb]}
+              alt=""
+              sizes="80px"
+              fit="cover"
+              className="h-28 w-20 rounded-xl"
+              fallback={bottle}
+            />
+          ) : (
+            bottle
+          )}
+        </div>
+      ) : (
+        bottle
+      )}
       <div className="min-w-0 flex-1">
         {wine.producer ? <p className="text-ink-muted">{wine.producer}</p> : null}
         <h2 className="text-xl font-medium">{wineTitle(wine)}</h2>
@@ -195,6 +262,12 @@ function WineCard({ wine, locations }: { wine: CellarWine; locations: CellarLoca
           <GlassIcon className="h-7 w-6 shrink-0" />
           <span className="min-w-0">{GLASS_SHORT_NAMES[wine.glass]}</span>
         </p>
+        {status ? (
+          // «Bald trinken» ist die Zeile, die zum Handeln auffordert: Sie steht in Tinte.
+          <p className={status === "bald" ? "font-medium" : "text-ink-muted"}>
+            <DrinkBadge status={status} />
+          </p>
+        ) : null}
       </div>
     </Link>
   );

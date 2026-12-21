@@ -270,8 +270,8 @@ alter table public.glass_rules
   add constraint glass_rules_key unique (user_id, key_type, key, color, sparkling, sweet);
 
 
--- Zähler für das Tageslimit der KI-Aufrufe. Wird nur über eine Funktion
--- hochgezählt (folgt mit dem Etikett-Scan), nie direkt aus der App.
+-- Zähler für das Tageslimit der KI-Aufrufe. Wird nur über die Funktion
+-- use_ai_call() hochgezählt, nie direkt aus der App.
 create table if not exists public.ai_usage (
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
   day         date not null,
@@ -451,11 +451,14 @@ grant execute on function public.create_wine(jsonb, jsonb) to authenticated;
 
 
 -- Ändert die Angaben eines Weins und seinen Bestand in einem Schritt.
--- Geändert werden nur die Angaben aus dem Formular; Foto und Wein-Info bleiben,
--- wie sie sind. In p_stock heisst "bottle_count": null «Anzahl nicht anfassen»
--- (nur der Vermerk, wo die Flaschen liegen, wird gesetzt) – so überschreibt ein
--- lange offenes Formular keine Entnahme, die inzwischen auf dem anderen Gerät
--- gebucht wurde. Gibt false zurück, wenn es den Wein nicht (mehr) gibt.
+-- Foto und Wein-Info ändern sich nur, wenn sie mitgeschickt werden: das Foto mit
+-- dem Schlüssel "label_photo_path", die Wein-Info mit "info_source" (dann alle
+-- sechs Angaben zusammen). Fehlen die Schlüssel, bleiben sie, wie sie sind – so
+-- überschreibt ein lange offenes Formular keine Wein-Info, die inzwischen auf
+-- dem anderen Gerät erzeugt wurde. Aus demselben Grund heisst in p_stock
+-- "bottle_count": null «Anzahl nicht anfassen» (nur der Vermerk, wo die
+-- Flaschen liegen, wird gesetzt). Gibt false zurück, wenn es den Wein nicht
+-- (mehr) gibt.
 create or replace function public.update_wine(p_wine_id uuid, p_wine jsonb, p_stock jsonb)
 returns boolean
 language plpgsql
@@ -466,6 +469,8 @@ declare
   current_user_id uuid := auth.uid();
   w public.wines;
   item record;
+  with_photo boolean := coalesce(p_wine, '{}'::jsonb) ? 'label_photo_path';
+  with_info boolean := coalesce(p_wine, '{}'::jsonb) ? 'info_source';
 begin
   if current_user_id is null then
     raise exception 'Nicht angemeldet' using errcode = '28000';
@@ -494,7 +499,15 @@ begin
     glass = w.glass,
     glass_match = w.glass_match,
     glass_reason = w.glass_reason,
-    glass_source = w.glass_source
+    glass_source = w.glass_source,
+    label_photo_path = case when with_photo then w.label_photo_path else label_photo_path end,
+    info_description = case when with_info then w.info_description else info_description end,
+    info_serving_temp = case when with_info then w.info_serving_temp else info_serving_temp end,
+    info_decant = case when with_info then w.info_decant else info_decant end,
+    info_food = case when with_info then coalesce(w.info_food, '{}') else info_food end,
+    info_drink_from = case when with_info then w.info_drink_from else info_drink_from end,
+    info_drink_until = case when with_info then w.info_drink_until else info_drink_until end,
+    info_source = case when with_info then w.info_source else info_source end
   where id = p_wine_id and user_id = current_user_id;
 
   if not found then
@@ -619,6 +632,110 @@ $$;
 
 revoke all on function public.move_stock(uuid, uuid, uuid, integer) from public, anon;
 grant execute on function public.move_stock(uuid, uuid, uuid, integer) to authenticated;
+
+
+-- Legt Flaschen zu einem Wein dazu, den es schon gibt – an mehreren Orten in
+-- einem Schritt. Gebraucht, wenn beim Erfassen auffällt: «Diesen Wein hast du
+-- schon. Bestand erhöhen?» Ein Vermerk, wo die Flaschen liegen, wird nur
+-- gesetzt, wenn einer mitkommt. Gibt false zurück, wenn es den Wein nicht
+-- (mehr) gibt.
+--   p_stock: [{ "location_id": …, "bottle_count": …, "location_detail": … }, …]
+create or replace function public.add_bottles(p_wine_id uuid, p_stock jsonb)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+begin
+  if current_user_id is null then
+    raise exception 'Nicht angemeldet' using errcode = '28000';
+  end if;
+  if exists (
+    select 1
+    from jsonb_to_recordset(coalesce(p_stock, '[]'::jsonb))
+      as i(location_id uuid, bottle_count integer)
+    where i.location_id is null or i.bottle_count is null
+       or i.bottle_count < 0 or i.bottle_count > 9999
+  ) then
+    raise exception 'Ungültige Anzahl' using errcode = '22023';
+  end if;
+
+  if not exists (
+    select 1 from public.wines w where w.id = p_wine_id and w.user_id = current_user_id
+  ) then
+    return false;
+  end if;
+
+  insert into public.stock as s (user_id, wine_id, location_id, bottle_count, location_detail)
+  select current_user_id, p_wine_id, i.location_id, i.bottle_count,
+         nullif(btrim(i.location_detail), '')
+  from jsonb_to_recordset(coalesce(p_stock, '[]'::jsonb))
+    as i(location_id uuid, bottle_count integer, location_detail text)
+  where i.bottle_count > 0
+  on conflict (wine_id, location_id) do update
+    set bottle_count = s.bottle_count + excluded.bottle_count,
+        location_detail = coalesce(excluded.location_detail, s.location_detail);
+
+  return true;
+end;
+$$;
+
+revoke all on function public.add_bottles(uuid, jsonb) from public, anon;
+grant execute on function public.add_bottles(uuid, jsonb) to authenticated;
+
+
+-- Tageslimit für KI-Aufrufe (Etikett lesen, Wein-Info, Glas): höchstens 40 pro
+-- Tag. Zählt einen Aufruf und gibt zurück, der wievielte es heute ist – oder
+-- null, wenn das Limit erreicht ist; dann wird nichts gezählt. Die App ruft die
+-- Funktion vor jeder Abfrage auf dem Server auf. Die Zahl 40 steht bewusst hier
+-- und nicht in der App: So kann sie niemand von aussen ändern.
+--
+-- Gezählt wird über alle Konten zusammen. Vorgesehen ist genau ein Konto (die
+-- Registrierung ist ausgeschaltet); sollte sie versehentlich offen sein,
+-- bekommt trotzdem nicht jedes neue Konto ein eigenes Kontingent.
+-- Der Tag wechselt um Mitternacht Schweizer Zeit.
+-- Läuft mit den Rechten des Eigentümers, weil das Konto den Zähler nur lesen
+-- darf. Geändert wird einzig die eigene Zeile des heutigen Tages.
+create or replace function public.use_ai_call()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  today date := (now() at time zone 'Europe/Zurich')::date;
+  daily_limit constant integer := 40;
+  used integer;
+begin
+  if current_user_id is null then
+    raise exception 'Nicht angemeldet' using errcode = '28000';
+  end if;
+
+  -- Einer nach dem anderen: Zwei gleichzeitige Aufrufe bekommen nicht beide
+  -- den letzten freien Platz.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('maurice-wein-depot.ai_usage'));
+
+  select coalesce(sum(u.call_count), 0)::integer into used
+  from public.ai_usage u
+  where u.day = today;
+
+  if used >= daily_limit then
+    return null;
+  end if;
+
+  insert into public.ai_usage as u (user_id, day, call_count)
+  values (current_user_id, today, 1)
+  on conflict (user_id, day) do update set call_count = u.call_count + 1;
+
+  return used + 1;
+end;
+$$;
+
+revoke all on function public.use_ai_call() from public, anon;
+grant execute on function public.use_ai_call() to authenticated;
 
 
 -- Keep-alive: kleine Schreib-Abfrage für den täglichen Cron-Job. Darf ohne

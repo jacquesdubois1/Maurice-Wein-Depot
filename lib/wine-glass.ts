@@ -7,6 +7,7 @@ import {
   normalizeTerm,
   recommendGlass,
   type GlassKey,
+  type GlassRecommendation,
   type GlassRule,
   type GlassSource,
   type WineColor,
@@ -81,6 +82,21 @@ export function isManualChoice(choice: GlassChoice, recommended: GlassKey): choi
 }
 
 /**
+ * Die Empfehlung für einen Wein. `known`: die gespeicherte Antwort der KI zu genau
+ * diesem Wein, falls sie noch gilt – sie steht an der Stelle des Standards, wenn der Wein
+ * weder in einer Regel noch auf Riedels Liste steht.
+ */
+export function recommendWithKnown(
+  wine: WineForGlass,
+  rules: readonly GlassRule[],
+  known: GlassFields | null = null,
+): GlassRecommendation {
+  const listed = recommendGlass(wine, rules);
+  if (listed.source !== "standard" || !known) return listed;
+  return { glass: known.glass, source: "ki", match: known.glass_match, reason: known.glass_reason };
+}
+
+/**
  * Das Glas, mit dem ein Wein gespeichert wird, und – falls die Wahl gemerkt werden
  * soll – die Regel dazu.
  *
@@ -88,13 +104,16 @@ export function isManualChoice(choice: GlassChoice, recommended: GlassKey): choi
  * - Wahl von Hand ohne Merken: `manuell`. Solche Weine werden nie neu berechnet.
  * - Wahl von Hand mit Merken: Die Regel wird angelegt oder geändert, und der Wein
  *   bekommt sein Glas über diese Regel (`eigene_regel`).
+ *
+ * `known`: siehe `recommendWithKnown`.
  */
 export function resolveGlass(
   wine: WineForGlass,
   choice: GlassChoice,
   rules: readonly GlassRule[],
+  known: GlassFields | null = null,
 ): { fields: GlassFields; rule: GlassRule | null } {
-  const recommended = recommendGlass(wine, rules);
+  const recommended = recommendWithKnown(wine, rules, known);
   const fromRecommendation = (value: typeof recommended): GlassFields => ({
     glass: value.glass,
     glass_source: value.source,

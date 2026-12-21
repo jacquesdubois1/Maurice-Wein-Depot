@@ -422,6 +422,11 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     await cellarReady(page);
     await link("Wein erfassen").tap();
     await heading("Wein erfassen").waitFor();
+    // Seit Phase 4 beginnt «Wein erfassen» mit dem Foto.
+    await button("Etikett fotografieren").waitFor();
+    await checkRules(page, `${title} · Wein erfassen: Foto-Schritt`);
+    await snap("wein-erfassen-foto");
+    await button("Ohne Foto erfassen").tap();
     await field("Name des Weins").waitFor();
     await checkRules(page, `${title} · Wein erfassen`);
     await seen(page.locator("label").filter({ hasText: /^Rot$/ })).tap();

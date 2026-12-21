@@ -5,6 +5,9 @@ import { BackLink } from "@/components/ui/back-link";
 import { Loading } from "@/components/ui/loading";
 import { WineDetail } from "@/components/wine/wine-detail";
 
+// Zeit für die Server Actions dieser Seite: «Wein-Info ergänzen» fragt die KI (höchstens 20 Sekunden).
+export const maxDuration = 30;
+
 export const metadata: Metadata = { title: "Wein" };
 
 export default function WinePage({ params }: PageProps<"/wein/[id]">) {

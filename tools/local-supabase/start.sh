@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Startet eine lokale Supabase-Ersatzumgebung ohne Docker:
-# Postgres + Supabase Auth (GoTrue) + PostgREST hinter einem kleinen Gateway.
+# Postgres + Supabase Auth (GoTrue) + PostgREST hinter einem kleinen Gateway,
+# dazu ein Stellvertreter für den Storage-Dienst (storage.mjs).
 # Gedacht für Linux-Umgebungen mit Root-Rechten (z. B. Cloud-Container).
 #
 #   tools/local-supabase/start.sh           starten (legt beim ersten Mal alles an)
@@ -19,6 +20,8 @@ if [[ "${1:-}" == "--reset" ]]; then
   if pg_lsclusters -h 2>/dev/null | awk '{print $2}' | grep -qx "$PG_CLUSTER"; then
     pg_dropcluster --stop "$PG_VERSION" "$PG_CLUSTER"
   fi
+  # Die Fotos gehören zur Datenbank: mit ihr verwerfen.
+  rm -rf "$STACK_HOME/storage"
 fi
 
 mkdir -p "$STACK_HOME/bin" "$STACK_HOME/logs" "$STACK_HOME/run"
@@ -135,7 +138,18 @@ wait_for postgrest "http://127.0.0.1:$REST_PORT/"
 # Schema-Cache neu laden, falls PostgREST schon lief.
 psql_admin -c "notify pgrst, 'reload schema'" >/dev/null
 
-# --- 6. Gateway ----------------------------------------------------------
+# --- 6. Storage (Stellvertreter) -----------------------------------------
+# Kein echter Storage-Dienst: storage.mjs kann nur, was die App braucht, lässt
+# aber wie das Original die Datenbank entscheiden, wer was darf.
+(
+  export STORAGE_PORT JWT_SECRET
+  export STORAGE_DB_URL="postgres://supabase_admin:postgres@127.0.0.1:$DB_PORT/postgres"
+  export STORAGE_DIR="$STACK_HOME/storage"
+  start_service storage node "$HERE/storage.mjs"
+)
+wait_for storage "http://127.0.0.1:$STORAGE_PORT/status"
+
+# --- 7. Gateway ----------------------------------------------------------
 (
   export API_PORT AUTH_PORT REST_PORT STORAGE_PORT
   start_service gateway node "$HERE/gateway.mjs"

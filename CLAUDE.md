@@ -24,13 +24,18 @@ fasst die Konventionen zusammen und hält fest, was beim Bauen geprüft und ents
 |---|---|---|---|
 | 1 | Projekt, `supabase/schema.sql` (Tabellen, RLS, Bucket), Auth, Standard-Lagerorte | Login funktioniert, Uetikon und Bern existieren | abgenommen |
 | 2 | Glas-Logik in `lib/glasses.ts` mit allen Pflicht-Tests | Tests grün, ohne UI | abgenommen |
-| 3 | Keller: Erfassen von Hand, Liste, Detail, Bestand pro Ort, Verschieben, Rückgängig | Ein Wein lässt sich komplett verwalten | gebaut, wartet auf OK |
-| 4 | Etikett-Scan mit Wein-Info, Trinkreife-Badge und -Filter, Duplikat-Prüfung, KI-Fallback fürs Glas, Tageslimit | Etikett-Foto füllt Formular und Wein-Info | offen |
+| 3 | Keller: Erfassen von Hand, Liste, Detail, Bestand pro Ort, Verschieben, Rückgängig | Ein Wein lässt sich komplett verwalten | abgenommen |
+| 4 | Etikett-Scan mit Wein-Info, Trinkreife-Badge und -Filter, Duplikat-Prüfung, KI-Fallback fürs Glas, Tageslimit | Etikett-Foto füllt Formular und Wein-Info | gebaut, wartet auf OK – **gegen die echte Gemini-API und den echten Supabase-Storage noch nicht geprüft** (siehe «Etikett-Scan») |
 | 5 | Merkliste, Kauf-Links, «in den Keller» | Kompletter Ablauf Restaurant → Keller | offen |
 | 6 | Glas-Finder, Einstellungen, CSV-Export, PWA, Keep-alive-Cron | App auf dem Handy installierbar | offen |
 | 7 | `README.md` | Deploy allein möglich | offen |
 
 Das Seed-Skript mit elf Beispielweinen gibt es seit Phase 3: `npm run seed` (nur lokal, eigenes Konto).
+
+**Vorgemerkt (Auftraggeber, 21.12.2026):** Er hat den Skill «Apple_designSkill» geliefert, um das
+Design zu verbessern – anwenden aber **erst, nachdem er die jetzige Version selbst testen konnte**.
+Bis dahin das Design damit nicht anfassen. Das Archiv liegt nicht im Repository; es war ein Upload
+der Sitzung (bei Bedarf neu anfordern).
 
 ### Nicht im Umfang – nicht bauen
 
@@ -53,21 +58,24 @@ Lokale Datenbank und Auth ohne Docker (Linux mit Root, z. B. Cloud-Container) �
 `tools/local-supabase/README.md`:
 
 ```bash
-tools/local-supabase/start.sh                 # Postgres + Supabase Auth + PostgREST, spielt schema.sql ein
+tools/local-supabase/start.sh                 # Postgres + Supabase Auth + PostgREST + Storage-Stellvertreter, spielt schema.sql ein
 tools/local-supabase/create-user.sh <e-mail> <passwort>
-node tools/local-supabase/check.mjs           # 63 Prüfungen: RLS, Rechte, Lagerorte, Wein und Bestand
+node tools/local-supabase/check.mjs           # 86 Prüfungen: RLS, Rechte, Lagerorte, Wein und Bestand, Fotos, Tageslimit
+node tools/local-gemini/server.mjs            # Stellvertreter für die Gemini-API (feste Antworten, kein Gemini) – muss für die Prüfläufe laufen
 npm run seed                                  # Beispieldaten: keller@example.com mit elf Weinen (-- --reset: neu)
 tools/local-supabase/gen-types.sh             # lib/supabase/database.types.ts neu erzeugen
 node tools/browser-checks/phase1.mjs          # Ablauf im Handy-Browser (braucht Playwright, siehe README dort)
 node tools/browser-checks/phase3.mjs          # ein Wein von Anfang bis Ende, zweites Gerät, ohne Netz
+node tools/browser-checks/phase4.mjs          # Foto → Scan → Formular, Wein-Info, Duplikat, KI-Glas, Tageslimit, Störungen
 node tools/browser-checks/phones.mjs          # Samsung-Profile hoch und quer, Fingertipps, Dunkelmodus, Tempo
 node tools/browser-checks/dev.mjs             # startet selbst «next dev» und prüft, dass niemand etwas meldet
 ```
 
-Weitere Prüfläufe (Störung bei Supabase, Dauer-Anmeldung auf zwei Geräten), die drei Testkonten und
+Weitere Prüfläufe (Störung bei Supabase, Dauer-Anmeldung auf zwei Geräten), die vier Testkonten und
 die Variable `SERVER_LOG` stehen in `tools/browser-checks/README.md`. Vor dem Abschluss einer Phase
-alle laufen lassen – `outage.mjs` nach den anderen, weil es absichtlich einen Fehler ins Server-Log
-schreibt. Das Konto `test@example.com` bleibt leer (leere Zustände), die Beispielweine liegen in
+alle laufen lassen – `phase4.mjs` und `outage.mjs` nach den anderen, weil sie absichtlich Fehler ins
+Server-Log schreiben. `.env.local` zeigt dafür auf den Stellvertreter (`GEMINI_API_URL`, siehe
+`.env.example`). Das Konto `test@example.com` bleibt leer (leere Zustände), die Beispielweine liegen in
 `keller@example.com`.
 
 ## Smartphone zuerst – gilt für jeden Bildschirm
@@ -137,10 +145,10 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
 - **Charakter:** persönlich, gelassen, genau.
 - **Welt:** Kellerbuch und Flaschenetikett – Etikettenpapier, Tinte, die rote Kapsel am Flaschenhals.
 - **Momente** (dort darf es reich werden, sonst nirgends): das fotografierte Etikett jedes Weins
-  (ab Phase 4) und die Gläser als Zeichnung. Gebaut sind die Zeichnungen der beiden leeren
+  (seit Phase 4: gross auf der Wein-Seite, klein auf der Karte im Keller) und die Gläser als Zeichnung. Gebaut sind die Zeichnungen der beiden leeren
   Zustände – die erste Flasche im Regal (Keller) und die sechs Gläser im Regal (Glas-Finder) – und
-  die stehende Flasche, die auf Karte und Wein-Seite den Platz des Fotos hält, bis es Fotos gibt
-  (alle in `components/drawings/`).
+  die stehende Flasche, die auf Karte und Wein-Seite den Platz des Fotos hält, solange ein Wein
+  keines hat (alle in `components/drawings/`).
 - **Signatur:** der Umriss des Glases – überall dort, wo es um die Wahl des Glases geht, sonst
   nirgends. Gebaut als Reihe der sechs Gläser (`components/drawings/glass-shelf.tsx`). Das
   einzelne Glas neben einer Empfehlung ist vorgesehen, aus denselben Formen
@@ -166,8 +174,9 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
   Inhalt ist der Wein in den Zeichnungen (unten). Trennlinien und
   Kartenränder sind Haarlinien (`line`); nur Eingabefelder und Nebenknöpfe haben den kräftigeren
   Rand `line-strong` (Kontrast). Bedeutungsfarben nur für Bedeutung (`danger`), nie als Schmuck.
-  Keine Verläufe, kein Glühen, keine farbigen Schatten. «Bitte prüfen» aus Phase 4 dezent lösen
-  (SPEC §6: «dezent markieren»), nicht mit einem gelben Kasten.
+  Keine Verläufe, kein Glühen, keine farbigen Schatten. «bitte prüfen» (Phase 4) steht als Wort in
+  `ink-muted` rechts neben der Beschriftung des Felds (SPEC §6: «dezent markieren») – kein Kasten,
+  keine Farbe.
 - **Schrift:** Open Sans für die Oberfläche, Source Serif 4 nur für Seitentitel. Gewichte 400 und 500,
   nichts Fetteres. Rangfolge über Grösse und Farbe. Keine Versalien mit Sperrung, kein Kursiv.
   Zahlen (Jahrgang, Bestand, CHF) mit `tabular-nums` und überall im gleichen Format.
@@ -205,7 +214,8 @@ geprüften Bildschirm (`lib.mjs`); der Rahmen «Rot nur oben» und dass die Zeic
 passen in `phones.mjs`. Die Masse der Gläser prüft `lib/glass-shapes.test.ts`. Aus «Bedienung»
 gemessen: Schrift mindestens 18 px, Antippbares mindestens 48 px, kein Querscrollen (`lib.mjs`),
 dazu seit Phase 3, dass «Rückgängig» nie auf der bedienten Zeile liegt (`phones.mjs`) und dass
-ein sofortiger zweiter Tipp keine Rückfrage beantwortet (`phase1.mjs`, `phase3.mjs`). Abstände,
+ein sofortiger zweiter Tipp keine Rückfrage beantwortet (`phase1.mjs`, `phase3.mjs`, für die
+Duplikat-Frage `phase4.mjs`). Abstände,
 Texte, Ecken und Symbole prüft kein Skript: beim Bauen selbst einhalten und neue Bildschirme auf
 dem Handy-Profil ansehen. Nicht nachstellen lässt sich die echte Bildschirmtastatur des Handys.
 
@@ -235,9 +245,16 @@ So ist das umgesetzt – beim Weiterbauen einhalten:
   würde das andere Gerät mit abmelden.
 - Die Sitzung läuft bei Supabase von sich aus nicht ab (Zeitlimits sind Pro-Funktionen und bleiben aus).
   Das Cookie gilt 400 Tage und wird bei jeder Erneuerung neu gesetzt.
-- Offen für Phase 4: Das Tageslimit schützt nur, solange die Registrierung bei Supabase wirklich aus
-  ist – sonst bekäme jedes neue Konto ein eigenes Kontingent. Beim Bauen des Zählers prüfen, ob er über
-  alle Konten zählen soll (für das eine Konto macht das keinen Unterschied), und mit dem Auftraggeber klären.
+- **Tageslimit (Phase 4):** `use_ai_call()` in `schema.sql` zählt **über alle Konten** (40 pro Tag
+  nach Schweizer Zeit, einer nach dem anderen) – so schützt es auch, falls die Registrierung bei
+  Supabase versehentlich offen wäre. Gezählt wird vor jedem Aufruf (Scan, Wein-Info, Glas); auch
+  ein gescheiterter Aufruf zählt. Jede KI-Abfrage läuft über `ask()` in `lib/ai.ts`.
+- **`/api/scan`** prüft die Sitzung selbst (`currentUser()` aus `lib/auth.ts`, 401 ohne Login) und
+  nimmt nur einen Foto-Pfad des eigenen Kontos (`isPhotoPath`). Das Bild holt der Server aus dem
+  Storage – der Browser schickt der Route keine Bilddaten.
+- **Fotos:** Der Browser lädt direkt in den privaten Bucket `labels`, mit einer signierten
+  Upload-Adresse aus der Server Action `preparePhotoUpload` (Pfad `<user_id>/<uuid>.<endung>`, den
+  Namen vergibt der Server). Angezeigt wird über signierte Adressen (24 Stunden gültig).
 
 ## Glas-Empfehlung (SPEC §7) – so ist sie gebaut
 
@@ -250,7 +267,7 @@ der SPEC unter seinem Wortlaut.
 - **Aufruf:** `recommendGlass(wein, regeln)` gibt `{ glass, source, match, reason }` zurück – die
   Werte für `glass`, `glass_source`, `glass_match`, `glass_reason`. Reihenfolge: eigene Regel,
   Riedels Liste, gemerkte KI-Regel, Standard. Kommt `standard` zurück, steht der Wein nirgends;
-  ab Phase 4 wird dann die KI gefragt. `manuell` setzt nur die Oberfläche (Wahl von Hand beim
+  dann fragt `saveWine` beim Speichern die KI (siehe unten «Glas von der KI»). `manuell` setzt nur die Oberfläche (Wahl von Hand beim
   einzelnen Wein); solche Weine werden nicht neu berechnet. Den Satz zur Herkunft der Empfehlung
   liefert `describeGlassSource()`, die Namen der Gläser `GLASS_NAMES`.
 - **Suche in der Liste** (`matchRiedelList`): Appellation, dann Region, dann die Rebsorten
@@ -294,31 +311,46 @@ Entscheide, die über den Wortlaut der SPEC hinausgehen (21.12.2026, dem Auftrag
   Still- und Schaumwein und nach trocken und süss. Schlüssel in `glass_rules.key` mit
   `normalizeTerm()` bilden.
 
+**Glas von der KI** (Phase 4, SPEC §7 Schritte 3–5; `lib/glass-ai.ts`, `chooseGlass` in `lib/ai.ts`):
+
+- Gefragt wird **beim Speichern**, nur wenn die Empfehlung sonst `standard` wäre, mit den Angaben
+  zum Wein und Riedels ganzer Liste, ohne Bild; höchstens 10 Sekunden. Das Formular sagt vorher:
+  «Nicht auf Riedels Liste. Beim Speichern sucht die App das ähnlichste Glas.» Scheitert die
+  Abfrage (Störung, Limit, kein Schlüssel), wird mit dem Standard-Glas gespeichert – nie blockieren.
+- **Gemerkt wird für die Hauptrebsorte, sonst für die Appellation, nie für die Region allein**
+  (`aiRuleTarget`). Grund: weite Appellationen («Valais» reicht von Fendant bis Cornalin).
+  Gesucht werden KI-Regeln darum in der Reihenfolge Rebsorte, Appellation, Region; eigene Regeln
+  weiterhin Appellation, Region, Rebsorte (`RULE_KEY_ORDER`).
+- Ohne Rebsorte und Appellation lässt sich nichts merken. Damit so ein Wein beim Bearbeiten nicht
+  auf den Standard zurückfällt und nicht nochmals gefragt wird, gilt seine gespeicherte Antwort
+  weiter, solange sich an den Angaben fürs Glas nichts geändert hat (`sameGlassInput`,
+  `recommendWithKnown`).
+- Die Antwort der KI wird geprüft wie eine Eingabe: nur die sechs Glas-Schlüssel; `matched_entry`
+  zählt nur, wenn es den Eintrag auf Riedels Liste gibt, und wird dann im Wortlaut der Liste
+  angezeigt (`readGlassAnswer`). Ob Eintrag und Glas zusammenpassen, wird nicht erzwungen.
+
 Offen für die nächsten Phasen:
 
-- Phase 4: Die SPEC speichert die KI-Antwort «für Appellation bzw. Hauptrebsorte». Bei weiten
-  Appellationen («Valais») spricht alles für die Rebsorte; beim Bauen festlegen und melden.
-  Für «merken» von Hand ist das seit Phase 3 entschieden (`ruleTarget`, Abschnitt «Keller»).
-- Phase 4: Wird ein Wein bearbeitet, dessen Glas von der KI kam, rechnet `resolveGlass` neu. Es
-  braucht dann die gemerkte KI-Regel – sonst fällt der Wein auf den Standard zurück.
 - Phase 5/6: Merkliste ohne Farbe und Glas-Finder mit freiem Text – `matchRiedelList` je Farbe
   aufrufen und Treffer über `fallback` weglassen, solange die Farbe nicht bekannt ist.
 
 ## Keller (SPEC §8) – so ist er gebaut
 
-Phase 3 ist «von Hand»: kein Foto, kein Scan. Solange es keine Fotos gibt, steht auf Karte und
-Wein-Seite die Zeichnung einer stehenden Flasche; ihre Kapsel trägt die Farbe des Weins
-(`components/drawings/bottle.tsx`). Trinkreife, Wein-Info und Duplikat-Prüfung kommen mit Phase 4,
-«Nachkaufen» mit Phase 5, Lagerorte und Regeln verwalten mit Phase 6.
+Phase 3 war «von Hand»; Foto, Scan, Wein-Info, Trinkreife und Duplikat-Prüfung kamen mit Phase 4
+(Abschnitt «Etikett-Scan» unten). Hat ein Wein kein Foto, steht auf Karte und Wein-Seite die
+Zeichnung einer stehenden Flasche; ihre Kapsel trägt die Farbe des Weins
+(`components/drawings/bottle.tsx`). «Nachkaufen» kommt mit Phase 5, Lagerorte und Regeln verwalten
+mit Phase 6.
 
 **Daten**
 
 - Lesen: `lib/wines.ts` (`getCellar`, `getWine`, `getGlassRules`, `getWinesForGlass`).
-- Ändern: vier Server Actions in `app/(app)/wein/actions.ts` – `saveWine`, `changeStock`,
-  `moveStock`, `deleteWine`. Jede beginnt mit `requireUser()`, prüft ihre Eingaben selbst und gibt
+- Ändern: Server Actions in `app/(app)/wein/actions.ts` – `saveWine`, `changeStock`,
+  `moveStock`, `deleteWine`, seit Phase 4 dazu `addToExistingWine`, `generateWineInfo`,
+  `preparePhotoUpload`, `getPhotoUrl`, `discardPhoto`. Jede beginnt mit `requireUser()`, prüft ihre Eingaben selbst und gibt
   erwartbare Fehler als Wert zurück (Texte in `lib/wine-errors.ts`). Nach jeder Änderung `refresh()`.
 - Was mehrere Zeilen zugleich ändert, ist eine SQL-Funktion in `schema.sql` (`security invoker`,
-  läuft also unter RLS): `create_wine`, `update_wine`, `adjust_stock`, `move_stock`.
+  läuft also unter RLS): `create_wine`, `update_wine`, `adjust_stock`, `move_stock`, `add_bottles`.
 - **Gezählt wird in der Datenbank.** `adjust_stock` bucht eine Differenz und gibt `null` zurück,
   wenn dort nicht genug Flaschen liegen. Die Zahl auf dem Bildschirm springt sofort um
   (`useOptimistic`) und fällt zurück, wenn die Buchung scheitert.
@@ -335,11 +367,13 @@ Wein-Seite die Zeichnung einer stehenden Flasche; ihre Kapsel trägt die Farbe d
   (`lib/cellar.ts`) und bleiben stehen, wenn man einen Wein öffnet und zurückkommt. Gesucht wird in
   Produzent, Name, Region und Rebsorten, dazu in Appellation, Land und Jahrgang. Oben steht, was
   gerade gezeigt wird («35 Flaschen · 10 Weine», mit Ort-Filter «16 Flaschen in Bern · 5 Weine»).
-  Feste Reihenfolge: Produzent, Name, Jahrgang.
+  Feste Reihenfolge: Produzent, Name, Jahrgang. Filter: Lagerort, Farbe, Glas, Trinkreife.
+  Sobald ein Wein ein Foto hat, haben alle Karten links eine 80 px breite Spalte (Foto oder
+  gezeichnete Flasche): Der Text beginnt überall an derselben Stelle.
 - **«Wein erfassen»** ist der Knopf unten rechts über der Tab-Leiste, mit «+» und Wort
   (`add-wine-button.tsx`). Seine runden Enden sind die eine Ausnahme von «keine Pillen»
   (SPEC §8: «Runder Button»).
-- **Wein** (`components/wine/wine-detail.tsx`): Glas, Bestand, Angaben, Bearbeiten, Löschen. Die
+- **Wein** (`components/wine/wine-detail.tsx`): Foto, Glas, Bestand, Wein-Info, Angaben, Bearbeiten, Löschen. Die
   Seite hat keinen Hauptknopf; «Verschieben» ist der Hauptknopf im aufgeklappten Formular. «−» und
   «+» tragen nur das Zeichen (die SPEC nennt sie so) und ein `aria-label`. Unter 360 px Breite sind
   sie 48 statt 56 px gross, damit der Name des Lagerorts daneben auf einer Zeile Platz hat.
@@ -367,6 +401,74 @@ Wein-Seite die Zeichnung einer stehenden Flasche; ihre Kapsel trägt die Farbe d
   verglichen sind: Das Glas steht als Text da (`glass-name.tsx`; der Kurzname bricht nicht um).
 - **Wein, den es nicht gibt:** gewöhnliche Ansicht `wine-gone.tsx` («Diesen Wein gibt es nicht
   mehr»), nicht `notFound()` – siehe «Technik».
+
+## Etikett-Scan, Fotos und Wein-Info (SPEC §6, §8) – so ist es gebaut
+
+**Stand der Prüfung:** Alles hier ist gegen zwei lokale Stellvertreter geprüft
+(`tools/local-gemini/server.mjs` mit festen Antworten, `tools/local-supabase/storage.mjs`), nicht
+gegen die echte Gemini-API und nicht gegen den echten Supabase-Storage. Geprüft ist also, was die
+App aus Antworten und Störungen macht – nicht, wie gut die KI liest, und nicht jeder Randfall des
+Storage. Sobald es einen Schlüssel und ein Supabase-Projekt gibt: einmal mit echten Etiketten
+durchgehen (Prompt, Schema, Dauer, Kosten) und hier nachtragen.
+
+**Ablauf beim Erfassen** (`components/wine/scan-steps.tsx`, `use-label-scan.ts`, `wine-form.tsx`)
+
+- «Wein erfassen» beginnt mit drei Knöpfen: «Etikett fotografieren» (Hauptknopf, Kamera hinten),
+  «Aus der Galerie wählen», «Ohne Foto erfassen». Liegt ein Entwurf bereit, steht gleich das Formular da.
+- Foto gewählt → im Browser verkleinern (`lib/photo-client.ts`: lange Seite 1600 px, JPEG; dazu ein
+  Bild mit 320 px für die Liste, `<uuid>-klein.jpg`; das Neuzeichnen entfernt auch die Aufnahmedaten
+  wie den Standort) → hochladen → `POST /api/scan` mit dem Pfad → Formular. Scheitert das
+  Verkleinern, geht das Original hoch (nur JPEG, PNG, WebP; höchstens 15 MB).
+- Währenddessen stehen Foto, «Das Etikett wird gelesen …» und «Nicht warten und von Hand erfassen» da.
+- **Nichts wird automatisch gespeichert.** Gefüllte Felder tragen «bitte prüfen» (`aiFields`); wer
+  ein Feld ändert, nimmt dessen Vermerk weg.
+- **Mehrere Weine im Bild:** «Welchen Wein meinst du?» mit höchstens 20 Weinen und «Keiner davon».
+  In diesem Fall liefert die KI keine Wein-Info (ein Aufruf, begrenzte Antwort); sie lässt sich nach
+  dem Speichern ergänzen.
+- **Nie blockieren:** Jede Störung endet im Formular mit einer Meldung (`SCAN_MESSAGES` in
+  `lib/scan.ts`), das Foto bleibt. Bei Zeitüberschreitung (Server 20 s, Browser 30 s), Störung und
+  fehlender Verbindung gibt es «Etikett nochmals lesen», beim gescheiterten Upload «Nochmals
+  hochladen», am Tageslimit nichts dergleichen.
+- **Beim Bearbeiten** wird ein neues Foto nur hochgeladen, nicht gelesen – die Angaben des Weins
+  bleiben, wie sie sind.
+- Knöpfe, die eben erst erschienen sind (Auswahl, «Nicht warten», «nochmals», Duplikat-Antworten),
+  zählen wie die Rückfragen erst nach 0.8 s (`lib/use-settled.ts`).
+
+**Fotos** (`lib/photos.ts`, `lib/photo-store.ts`, `lib/photo-urls.ts`, `components/wine/label-photo.tsx`)
+
+- Hochladen ohne Supabase-Client im Browser: ein `fetch` auf die signierte Adresse, gebaut wie
+  `uploadToSignedUrl` in `@supabase/storage-js` (nachgelesen im installierten Paket). Grund für den
+  direkten Weg: Vercel nimmt in einer Anfrage höchstens 4.5 MB an.
+- Anzeige über `next/image` mit `unoptimized` (signierte Adressen, kein `remotePatterns` nötig).
+  Der Browser merkt sich die erste signierte Adresse je Foto 23 Stunden (`localStorage`) und die
+  Vorschau eben aufgenommener Fotos – sonst lüde er jedes Bild bei jedem Aufruf neu, weil die
+  Adresse jedes Mal anders ist. Bilder erscheinen erst nach dem Hydrieren (`LabelPhoto`).
+- **Aufräumen:** Ein Foto, das zu keinem Wein gehört, wird gelöscht – beim Abbrechen, beim
+  Verwerfen des Entwurfs, beim Ersetzen, beim Duplikat (ausser der vorhandene Wein hat noch keines:
+  dann bekommt er es) und mit dem Wein. `discardPhoto` löscht nur, was kein Wein und kein Eintrag
+  der Merkliste verwendet. Das Foto eines gespeicherten Weins wird erst beim Speichern ersetzt.
+  Nicht aufgeräumt wird, wenn jemand mitten im Erfassen den Browser schliesst und den Entwurf nie
+  mehr öffnet – das Foto hängt dann am Entwurf und bleibt im Storage liegen.
+
+**Wein-Info** (SPEC §6)
+
+- Kommt mit dem Scan (ein Aufruf) oder über «Wein-Info ergänzen» auf der Wein-Seite
+  (`generateWineInfo`, Text ohne Bild, zählt zum Tageslimit). Bei vorhandener Info heisst der Knopf
+  «Neu erzeugen» und fragt nach. An die KI gehen nur die Angaben zum Wein (`factsOf`) – keine
+  Notizen, kein Preis, nichts zum Konto.
+- Die Felder stehen im Formular des Weins. `info_source = ki` zeigt «KI-Einschätzung», nach einer
+  Änderung von Hand `bearbeitet` und «Von dir bearbeitet». Beim Bearbeiten schickt der Browser mit,
+  ob Foto oder Wein-Info angefasst wurden (`changed`); `update_wine` schreibt sie nur dann.
+- Trinkfenster nur mit Jahrgang (`readInfo`), als ganze Jahre; «bis» nie vor «ab».
+- **Trinkreife** (`lib/drinking.ts`): «Noch lagern» vor `drink_from`, «Bald trinken» im letzten
+  Jahr des Fensters oder darüber, sonst «Trinkreif»; ohne Fenster kein Badge. Das Jahr ist das
+  Schweizer Jahr (`zurichYear`).
+
+**Duplikat-Prüfung** (`lib/duplicates.ts`): Produzent, Name und Jahrgang normalisiert verglichen,
+beim Speichern eines neuen Weins auf dem Server. Statt zu speichern, fragt das Formular «Diesen
+Wein hast du schon. Bestand erhöhen?» – «Ja, Bestand erhöhen» bucht die Flaschen aus dem Formular
+zum vorhandenen Wein (`add_bottles`), «Nein, zurück zum Formular» ändert nichts. Einen zweiten
+Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
 
 **Nicht gebaut, für später vorgemerkt**
 
@@ -415,20 +517,32 @@ Wein-Seite die Zeichnung einer stehenden Flasche; ihre Kapsel trägt die Farbe d
 
 - Env-Namen: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Format
   `sb_publishable_…`; die alten `anon`-JWTs funktionieren weiterhin).
-- Server: `lib/supabase/server.ts` (`createClient()`, pro Anfrage neu). Ein Browser-Client kommt erst
-  dazu, wenn Fotos direkt in den Storage hochgeladen werden (Phase 4).
+- Server: `lib/supabase/server.ts` (`createClient()`, pro Anfrage neu). Einen Supabase-Client im
+  Browser gibt es nicht – auch nicht für Fotos (signierte Upload-Adresse, siehe «Etikett-Scan»).
+- Die lokale Testumgebung hat keinen echten Storage-Dienst (sein Bau aus den Quellen wurde nicht
+  freigegeben), sondern den Stellvertreter `tools/local-supabase/storage.mjs`. Er bildet die
+  Aufrufe nach, die die App braucht; die Rechte entscheidet wie im echten Dienst `schema.sql`.
 - `supabase/schema.sql` ist die einzige Quelle für die Datenbank und **mehrfach ausführbar**
   (SQL-Editor). Nach jeder Änderung: `start.sh`, `check.mjs`, `gen-types.sh`.
   `lib/supabase/database.types.ts` nie von Hand ändern.
 
-**Gemini** (für Phase 4 – noch nicht vollständig geprüft)
+**Gemini** (Doku geprüft am 21.12.2026 auf ai.google.dev; **mit echtem Schlüssel noch nie aufgerufen**)
 
-- SDK: `@google/genai`. Strukturierte Ausgabe über `config.responseMimeType: "application/json"` plus
-  `config.responseSchema` (aus den Beispielen im SDK-Repository).
-- Modell kommt aus `GEMINI_MODEL`. Stand der Recherche: `gemini-3.8-flash`. **Vor Phase 4 gegen
-  ai.google.dev prüfen** (Modellname, Bildeingabe, Timeout-Option, Preise, Bedingungen für die Schweiz) –
-  die Seite war beim Aufsetzen nicht erreichbar.
-- Der Aufruf steckt hinter einer einzigen Funktion in `lib/vision.ts`.
+- Der Aufruf steckt hinter einer einzigen Funktion: `askModel()` in `lib/vision.ts` (SPEC §6).
+  Alles, was die App die KI fragt, steht darüber in `lib/ai.ts` (`scanLabel`, `describeWineInfo`,
+  `chooseGlass`), die Texte und Schemas in `lib/ai-prompts.ts`.
+- **Ohne SDK:** ein `fetch` auf die Interactions API, `POST …/v1/interactions` mit den Kopfzeilen
+  `x-goog-api-key` und `Api-Revision: 2026-05-20`. Das SDK `@google/genai` wäre rund 14 MB für
+  einen einzigen Aufruf. Strukturierte Ausgabe über `response_format` (JSON mit Schema),
+  `store: false` (Vorgabe wäre `true`), `thinking_level: low`.
+- Modell aus `GEMINI_MODEL`, Vorgabe `gemini-helium` (1.50 / 7.50 USD pro Million Token ein/aus –
+  ein Scan kostet damit rund einen Rappen); günstiger wäre `gemini-3.5-flash-lite`.
+- Für Nutzer in der Schweiz verlangt Google ein Projekt mit aktivierter Abrechnung (Hinweis für
+  die README, Phase 7).
+- `GEMINI_API_URL` gibt es nur für die lokalen Prüfläufe (Stellvertreter). In Vercel nicht setzen.
+- Jede Antwort wird gelesen wie eine Eingabe von aussen (`lib/scan.ts`, `lib/glass-ai.ts`):
+  Längen, Jahre, Farben, erlaubte Schlüssel. Im Server-Log steht bei einer Störung eine Zeile ohne
+  Bilddaten und ohne Angaben zum Konto.
 
 ## Entscheidungen und Abweichungen von der SPEC
 
@@ -442,7 +556,14 @@ Wein-Seite die Zeichnung einer stehenden Flasche; ihre Kapsel trägt die Farbe d
 - **Glas-Empfehlung:** Was über den Wortlaut der SPEC hinausgeht, steht im Abschnitt «Glas-Empfehlung».
 - **`wines.glass_reason` / `wishlist.glass_reason`:** Begründung der KI für die Anzeige (SPEC §7).
 - **`wishlist`:** `color`, `glass`, `glass_source` dürfen leer sein («alles ausser dem Namen ist optional»).
-- **`ai_usage`** ist für das Konto nur lesbar; hochgezählt wird in Phase 4 über eine SQL-Funktion.
+- **`ai_usage`** ist für das Konto nur lesbar; hochgezählt wird über die SQL-Funktion `use_ai_call()`,
+  die über alle Konten zählt (siehe «Sicherheit»).
+- **Phase 4:** Was über den Wortlaut der SPEC hinausgeht, steht in den Abschnitten «Etikett-Scan»
+  und «Glas von der KI» – vor allem: Foto-Upload direkt in den Storage und `/api/scan` mit Pfad
+  statt Bild; Aufruf ohne SDK; KI-Regel für die Rebsorte vor der Appellation; mehrere Weine im
+  Bild ohne Wein-Info; beim Duplikat nur «Bestand erhöhen» oder zurück; Wein-Info als Teil des
+  Formulars; beim Bearbeiten wird ein neues Foto nicht gelesen; «Wein erfassen» beginnt mit dem
+  Foto-Schritt; kleines Bild für die Liste.
 - **Standard-Lagerorte:** SQL-Funktion `ensure_default_locations()`, aufgerufen beim Login und als
   Sicherheitsnetz beim ersten Lesen (`lib/locations.ts`). Damit das «erste Login» eindeutig bleibt,
   darf der letzte Lagerort später nicht gelöscht werden.
@@ -476,10 +597,12 @@ Wein-Seite die Zeichnung einer stehenden Flasche; ihre Kapsel trägt die Farbe d
 app/                     Seiten. (app)/ = alles nach dem Login mit Kopfzeile und Tab-Leiste
   login/                 Login (Server Action in actions.ts)
   (app)/wein/            neu/, [id]/, [id]/bearbeiten/ und die Server Actions (actions.ts)
+  api/scan/              Etikett lesen lassen (Route Handler, prüft die Sitzung selbst)
 components/              Bausteine
   ui/                    Knopf, Karte, Feld, Auswahl, Zähler, Rückfrage, Hinweis, Ladezustand, leerer Zustand
   cellar/                Keller: Liste mit Suche und Filter, Knopf «Wein erfassen»
-  wine/                  Wein-Seite, Bestand mit «Rückgängig» und Verschieben, Formular, Löschen
+  wine/                  Wein-Seite, Bestand mit «Rückgängig» und Verschieben, Formular, Löschen,
+                         Foto-Schritte und Scan (scan-steps, use-label-scan), Etikett-Foto, Wein-Info-Knopf
   drawings/              Zeichnungen: sechs Gläser im Regal, erste Flasche, stehende Flasche
 lib/                     Logik ohne UI, mit Tests daneben (*.test.ts)
   glasses.ts             Glas-Empfehlung: die sechs Gläser, Riedels Liste, Regeln, Standard
@@ -490,11 +613,18 @@ lib/                     Logik ohne UI, mit Tests daneben (*.test.ts)
   wine-glass.ts          Glas beim Speichern: Wahl von Hand, «merken», andere Weine nachführen
   wine-text.ts           Wörter und Zahlen rund um den Wein (Flaschen, CHF, Titel)
   wine-errors.ts         Meldungen und Fehler der Datenbank in normaler Sprache
+  vision.ts              der eine Aufruf des KI-Anbieters (Gemini)
+  ai.ts, ai-prompts.ts   die drei KI-Abfragen mit Tageslimit; Anweisungen und Antwort-Schemas
+  scan.ts, glass-ai.ts   Antworten der KI lesen und prüfen; Meldungen zum Scan
+  photos.ts              Pfade, Grössen und Dateitypen der Fotos (photo-store: Server, photo-client/-urls: Browser)
+  drinking.ts            Trinkfenster und Trinkreife
+  duplicates.ts          Duplikat-Prüfung
   supabase/              Server-Client, Sitzungs-Proxy, erzeugte Typen
 proxy.ts                 Sitzung erneuern, Zugriff ohne Login sperren
 supabase/schema.sql      Tabellen, RLS, Funktionen, Bucket
-tools/local-supabase/    lokale Testumgebung ohne Docker, Beispieldaten (seed.mjs)
-tools/browser-checks/    Abläufe im Handy-Browser (Playwright): Phase 1, Phase 3, Samsung-Profile, Störung, Sitzung, Dev-Modus
+tools/local-supabase/    lokale Testumgebung ohne Docker, Storage-Stellvertreter, Beispieldaten (seed.mjs)
+tools/local-gemini/      Stellvertreter für die Gemini-API mit festen Antworten (nur für Prüfläufe)
+tools/browser-checks/    Abläufe im Handy-Browser (Playwright): Phase 1, 3 und 4, Samsung-Profile, Störung, Sitzung, Dev-Modus
 docs/SPEC.md             Spezifikation
 ```
 

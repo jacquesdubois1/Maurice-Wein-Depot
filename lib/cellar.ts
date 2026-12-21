@@ -2,6 +2,7 @@
 // Läuft im Browser – die Liste wird einmal geladen und dort gefiltert, ohne Wartezeit
 // beim Tippen.
 
+import { DRINK_STATUS_NAMES, drinkStatus, type DrinkStatus } from "@/lib/drinking";
 import { GLASS_SHORT_NAMES, normalizeTerm, type GlassKey, type WineColor } from "@/lib/glasses";
 import { COLOR_NAMES, formatBottles, formatWines } from "@/lib/wine-text";
 
@@ -22,6 +23,11 @@ export type CellarWine = {
   sparkling: boolean;
   sweet: boolean;
   glass: GlassKey;
+  /** Pfad des Etikett-Fotos, falls es eines gibt */
+  label_photo_path: string | null;
+  /** Trinkfenster aus der Wein-Info, falls bekannt */
+  info_drink_from: number | null;
+  info_drink_until: number | null;
   /** Auch Zeilen mit 0 Flaschen: Dort lag der Wein einmal. */
   stock: readonly CellarStock[];
 };
@@ -34,6 +40,8 @@ export type CellarFilter = {
   locationId: string;
   color: WineColor | "";
   glass: GlassKey | "";
+  /** Trinkreife: nur Weine mit Trinkfenster können passen */
+  drink: DrinkStatus | "";
   /** Schalter «Ausgetrunkene anzeigen» */
   showEmpty: boolean;
 };
@@ -43,8 +51,17 @@ export const NO_FILTER: CellarFilter = {
   locationId: "",
   color: "",
   glass: "",
+  drink: "",
   showEmpty: false,
 };
+
+/** Trinkreife eines Weins im Jahr `year` – `null` ohne Trinkfenster (SPEC §8: dann kein Badge). */
+export function wineDrinkStatus(
+  wine: Pick<CellarWine, "info_drink_from" | "info_drink_until">,
+  year: number,
+): DrinkStatus | null {
+  return drinkStatus({ from: wine.info_drink_from, until: wine.info_drink_until }, year);
+}
 
 /** Flaschen eines Weins: an einem Lagerort oder, ohne Angabe, überall zusammen. */
 export function bottleCount(wine: Pick<CellarWine, "stock">, locationId = ""): number {
@@ -87,13 +104,16 @@ export function searchText(wine: CellarWine): string {
  * Mit Lagerort: Weine, von denen dort Flaschen liegen. Mit «Ausgetrunkene anzeigen»
  * kommen die Weine dazu, von denen es nirgends mehr eine Flasche gibt – bei gewähltem
  * Lagerort nur jene, die einmal dort lagen.
+ *
+ * `year`: das laufende Jahr, für den Filter «Trinkreife».
  */
-export function filterCellar(wines: readonly CellarWine[], filter: CellarFilter): CellarWine[] {
+export function filterCellar(wines: readonly CellarWine[], filter: CellarFilter, year: number): CellarWine[] {
   const words = searchWords(filter.search);
 
   return wines.filter((wine) => {
     if (filter.color && wine.color !== filter.color) return false;
     if (filter.glass && wine.glass !== filter.glass) return false;
+    if (filter.drink && wineDrinkStatus(wine, year) !== filter.drink) return false;
 
     const total = bottleCount(wine);
     if (total === 0) {
@@ -117,7 +137,8 @@ export function isNarrowed(filter: CellarFilter): boolean {
     searchWords(filter.search).length > 0 ||
     filter.locationId !== "" ||
     filter.color !== "" ||
-    filter.glass !== ""
+    filter.glass !== "" ||
+    filter.drink !== ""
   );
 }
 
@@ -128,6 +149,7 @@ export function filterSummary(filter: CellarFilter, locations: readonly CellarLo
     location?.name,
     filter.color ? COLOR_NAMES[filter.color] : null,
     filter.glass ? `Glas ${GLASS_SHORT_NAMES[filter.glass]}` : null,
+    filter.drink ? DRINK_STATUS_NAMES[filter.drink] : null,
     filter.showEmpty ? "mit Ausgetrunkenen" : null,
   ].filter((part): part is string => Boolean(part));
 }
