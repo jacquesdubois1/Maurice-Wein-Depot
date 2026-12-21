@@ -1,0 +1,195 @@
+// Die Liste im Keller ohne Oberfläche: suchen, filtern, sortieren, Flaschen zählen.
+// Läuft im Browser – die Liste wird einmal geladen und dort gefiltert, ohne Wartezeit
+// beim Tippen.
+
+import { GLASS_SHORT_NAMES, normalizeTerm, type GlassKey, type WineColor } from "@/lib/glasses";
+import { COLOR_NAMES, formatBottles, formatWines } from "@/lib/wine-text";
+
+/** Bestand eines Weins an einem Lagerort. */
+export type CellarStock = { locationId: string; count: number };
+
+/** Ein Wein, wie ihn die Liste braucht. */
+export type CellarWine = {
+  id: string;
+  producer: string | null;
+  name: string;
+  vintage: number | null;
+  country: string | null;
+  region: string | null;
+  appellation: string | null;
+  grapes: readonly string[];
+  color: WineColor;
+  sparkling: boolean;
+  sweet: boolean;
+  glass: GlassKey;
+  /** Auch Zeilen mit 0 Flaschen: Dort lag der Wein einmal. */
+  stock: readonly CellarStock[];
+};
+
+export type CellarLocation = { id: string; name: string };
+
+export type CellarFilter = {
+  search: string;
+  /** Leer = alle Lagerorte */
+  locationId: string;
+  color: WineColor | "";
+  glass: GlassKey | "";
+  /** Schalter «Ausgetrunkene anzeigen» */
+  showEmpty: boolean;
+};
+
+export const NO_FILTER: CellarFilter = {
+  search: "",
+  locationId: "",
+  color: "",
+  glass: "",
+  showEmpty: false,
+};
+
+/** Flaschen eines Weins: an einem Lagerort oder, ohne Angabe, überall zusammen. */
+export function bottleCount(wine: Pick<CellarWine, "stock">, locationId = ""): number {
+  let sum = 0;
+  for (const row of wine.stock) {
+    if (!locationId || row.locationId === locationId) sum += row.count;
+  }
+  return sum;
+}
+
+/** Wörter der Suche, vergleichbar gemacht («Château» = «chateau», «St.» = «saint»). */
+export function searchWords(search: string): string[] {
+  return search
+    .split(/\s+/)
+    .map(normalizeTerm)
+    .filter(Boolean);
+}
+
+/** Alles, worin gesucht wird: Produzent, Name, Jahrgang, Herkunft und Rebsorten. */
+export function searchText(wine: CellarWine): string {
+  return normalizeTerm(
+    [
+      wine.producer,
+      wine.name,
+      wine.vintage,
+      wine.appellation,
+      wine.region,
+      wine.country,
+      ...wine.grapes,
+    ]
+      .filter((part) => part !== null && part !== "")
+      .join(" "),
+  );
+}
+
+/**
+ * Die Weine, die zu Suche und Filtern passen. Jedes Wort der Suche muss vorkommen, auch
+ * als Wortanfang oder mitten im Wort («barol» findet Barolo).
+ *
+ * Mit Lagerort: Weine, von denen dort Flaschen liegen. Mit «Ausgetrunkene anzeigen»
+ * kommen die Weine dazu, von denen es nirgends mehr eine Flasche gibt – bei gewähltem
+ * Lagerort nur jene, die einmal dort lagen.
+ */
+export function filterCellar(wines: readonly CellarWine[], filter: CellarFilter): CellarWine[] {
+  const words = searchWords(filter.search);
+
+  return wines.filter((wine) => {
+    if (filter.color && wine.color !== filter.color) return false;
+    if (filter.glass && wine.glass !== filter.glass) return false;
+
+    const total = bottleCount(wine);
+    if (total === 0) {
+      if (!filter.showEmpty) return false;
+      if (filter.locationId && !wine.stock.some((row) => row.locationId === filter.locationId)) {
+        return false;
+      }
+    } else if (filter.locationId && bottleCount(wine, filter.locationId) === 0) {
+      return false;
+    }
+
+    if (words.length === 0) return true;
+    const text = searchText(wine);
+    return words.every((word) => text.includes(word));
+  });
+}
+
+/** Ist ausser dem Schalter «Ausgetrunkene anzeigen» etwas eingestellt? */
+export function isNarrowed(filter: CellarFilter): boolean {
+  return (
+    searchWords(filter.search).length > 0 ||
+    filter.locationId !== "" ||
+    filter.color !== "" ||
+    filter.glass !== ""
+  );
+}
+
+/** Die eingestellten Filter in Worten, für die Beschriftung des Knopfs «Filter». */
+export function filterSummary(filter: CellarFilter, locations: readonly CellarLocation[]): string[] {
+  const location = locations.find((item) => item.id === filter.locationId);
+  return [
+    location?.name,
+    filter.color ? COLOR_NAMES[filter.color] : null,
+    filter.glass ? `Glas ${GLASS_SHORT_NAMES[filter.glass]}` : null,
+    filter.showEmpty ? "mit Ausgetrunkenen" : null,
+  ].filter((part): part is string => Boolean(part));
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Feste Reihenfolge: nach Produzent (ohne Produzent zählt der Name), dann Name, dann
+ * Jahrgang, der älteste zuerst. Akzente und Gross-/Kleinschreibung spielen keine Rolle.
+ * Bewusst ohne `localeCompare`: Server und Handy sortieren so garantiert gleich.
+ */
+export function sortCellar<T extends Pick<CellarWine, "id" | "producer" | "name" | "vintage">>(
+  wines: readonly T[],
+): T[] {
+  const keyed = wines.map((wine) => ({
+    wine,
+    first: normalizeTerm(wine.producer || wine.name),
+    second: normalizeTerm(wine.name),
+    // Ohne Jahrgang ans Ende
+    vintage: wine.vintage ?? Number.MAX_SAFE_INTEGER,
+  }));
+  keyed.sort(
+    (a, b) =>
+      compareText(a.first, b.first) ||
+      compareText(a.second, b.second) ||
+      a.vintage - b.vintage ||
+      compareText(a.wine.id, b.wine.id),
+  );
+  return keyed.map((item) => item.wine);
+}
+
+/**
+ * Bestand je Ort in der Reihenfolge der Lagerorte: «Uetikon 4 · Bern 2». Orte ohne
+ * Flaschen fallen weg. Ohne Flaschen: «Ausgetrunken».
+ */
+export function stockLine(
+  wine: Pick<CellarWine, "stock">,
+  locations: readonly CellarLocation[],
+): string {
+  const parts: string[] = [];
+  for (const location of locations) {
+    const count = bottleCount(wine, location.id);
+    if (count > 0) parts.push(`${location.name} ${count}`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : "Ausgetrunken";
+}
+
+/**
+ * Die Zeile über der Liste (SPEC §8): die Zahl der Flaschen, mit Ort-Filter die Zahl an
+ * diesem Ort – jeweils für die Weine, die gerade angezeigt werden.
+ */
+export function cellarHeadline(
+  shown: readonly CellarWine[],
+  filter: CellarFilter,
+  locations: readonly CellarLocation[],
+): { bottles: string; wines: string } {
+  const location = locations.find((item) => item.id === filter.locationId);
+  const count = shown.reduce((sum, wine) => sum + bottleCount(wine, location?.id), 0);
+  return {
+    bottles: location ? `${formatBottles(count)} in ${location.name}` : formatBottles(count),
+    wines: formatWines(shown.length),
+  };
+}

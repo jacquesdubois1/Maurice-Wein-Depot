@@ -6,6 +6,8 @@
 import {
   BASE,
   EMAIL,
+  answer,
+  cellarReady,
   check,
   launchBrowser,
   login,
@@ -23,15 +25,15 @@ const secondPage = await second.newPage();
 
 await login(firstPage);
 await login(secondPage);
-await firstPage.getByText("Uetikon").waitFor();
-await secondPage.getByText("Uetikon").waitFor();
+await cellarReady(firstPage);
+await cellarReady(secondPage);
 let token = await sessionCookie(first);
 check("Zwei Geräte sind mit demselben Konto angemeldet", token !== "" && token !== (await sessionCookie(second)));
 
 console.log("  … 40 s warten (Token läuft ab)");
 await sleep(40);
 await firstPage.reload();
-await firstPage.getByText("Uetikon").waitFor({ timeout: 15_000 });
+await cellarReady(firstPage, { timeout: 15_000 });
 check("Gerät 1: Token im Hintergrund erneuert, Seite lädt normal", (await sessionCookie(first)) !== token);
 token = await sessionCookie(first);
 
@@ -46,14 +48,14 @@ console.log("  … Gerät 2 meldet sich ab");
 await secondPage.goto(`${BASE}/einstellungen`);
 await secondPage.getByText(EMAIL).waitFor({ timeout: 15_000 });
 await secondPage.getByRole("button", { name: "Abmelden", exact: true }).click();
-await secondPage.getByRole("button", { name: "Ja, abmelden" }).click();
+await answer(secondPage.getByRole("button", { name: "Ja, abmelden" }));
 await secondPage.waitForURL(`${BASE}/login`, { timeout: 15_000 });
 check("Gerät 2 ist abgemeldet", secondPage.url() === `${BASE}/login`);
 
 console.log("  … 40 s warten");
 await sleep(40);
 await firstPage.goto(`${BASE}/`);
-await firstPage.getByText("Uetikon").waitFor({ timeout: 15_000 });
+await cellarReady(firstPage, { timeout: 15_000 });
 check(
   "Gerät 1 bleibt angemeldet, obwohl Gerät 2 sich abgemeldet hat",
   firstPage.url() === `${BASE}/` && (await sessionCookie(first)) !== token,

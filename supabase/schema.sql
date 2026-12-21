@@ -393,6 +393,234 @@ revoke all on function public.ensure_default_locations() from public, anon;
 grant execute on function public.ensure_default_locations() to authenticated;
 
 
+-- Legt einen Wein samt Bestand an – alles oder nichts. So entsteht nie ein Wein
+-- ohne Bestandszeilen, wenn unterwegs etwas schiefgeht.
+--   p_wine:  Felder des Weins, benannt wie die Spalten von "wines"
+--   p_stock: [{ "location_id": …, "bottle_count": …, "location_detail": … }, …]
+-- id und user_id lassen sich nicht mitgeben: Der Wein gehört immer dem Aufrufer.
+-- Läuft mit den Rechten des Aufrufers, RLS gilt also auch hier.
+create or replace function public.create_wine(p_wine jsonb, p_stock jsonb)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  w public.wines;
+  new_id uuid;
+begin
+  if current_user_id is null then
+    raise exception 'Nicht angemeldet' using errcode = '28000';
+  end if;
+
+  w := jsonb_populate_record(null::public.wines, coalesce(p_wine, '{}'::jsonb));
+
+  insert into public.wines (
+    user_id, producer, name, vintage, country, region, appellation, grapes,
+    color, sparkling, sweet, oaked,
+    source_type, purchased_at, purchase_price, gift_from,
+    rating, notes, label_photo_path,
+    glass, glass_match, glass_reason, glass_source,
+    info_description, info_serving_temp, info_decant, info_food,
+    info_drink_from, info_drink_until, info_source
+  ) values (
+    current_user_id, w.producer, w.name, w.vintage, w.country, w.region, w.appellation,
+    coalesce(w.grapes, '{}'),
+    w.color, coalesce(w.sparkling, false), coalesce(w.sweet, false), w.oaked,
+    coalesce(w.source_type, 'gekauft'), w.purchased_at, w.purchase_price, w.gift_from,
+    w.rating, w.notes, w.label_photo_path,
+    w.glass, w.glass_match, w.glass_reason, w.glass_source,
+    w.info_description, w.info_serving_temp, w.info_decant, coalesce(w.info_food, '{}'),
+    w.info_drink_from, w.info_drink_until, w.info_source
+  )
+  returning id into new_id;
+
+  insert into public.stock (user_id, wine_id, location_id, bottle_count, location_detail)
+  select current_user_id, new_id, s.location_id, coalesce(s.bottle_count, 0),
+         nullif(btrim(s.location_detail), '')
+  from jsonb_to_recordset(coalesce(p_stock, '[]'::jsonb))
+    as s(location_id uuid, bottle_count integer, location_detail text);
+
+  return new_id;
+end;
+$$;
+
+revoke all on function public.create_wine(jsonb, jsonb) from public, anon;
+grant execute on function public.create_wine(jsonb, jsonb) to authenticated;
+
+
+-- Ändert die Angaben eines Weins und seinen Bestand in einem Schritt.
+-- Geändert werden nur die Angaben aus dem Formular; Foto und Wein-Info bleiben,
+-- wie sie sind. In p_stock heisst "bottle_count": null «Anzahl nicht anfassen»
+-- (nur der Vermerk, wo die Flaschen liegen, wird gesetzt) – so überschreibt ein
+-- lange offenes Formular keine Entnahme, die inzwischen auf dem anderen Gerät
+-- gebucht wurde. Gibt false zurück, wenn es den Wein nicht (mehr) gibt.
+create or replace function public.update_wine(p_wine_id uuid, p_wine jsonb, p_stock jsonb)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  w public.wines;
+  item record;
+begin
+  if current_user_id is null then
+    raise exception 'Nicht angemeldet' using errcode = '28000';
+  end if;
+
+  w := jsonb_populate_record(null::public.wines, coalesce(p_wine, '{}'::jsonb));
+
+  update public.wines set
+    producer = w.producer,
+    name = w.name,
+    vintage = w.vintage,
+    country = w.country,
+    region = w.region,
+    appellation = w.appellation,
+    grapes = coalesce(w.grapes, '{}'),
+    color = w.color,
+    sparkling = coalesce(w.sparkling, false),
+    sweet = coalesce(w.sweet, false),
+    oaked = w.oaked,
+    source_type = coalesce(w.source_type, 'gekauft'),
+    purchased_at = w.purchased_at,
+    purchase_price = w.purchase_price,
+    gift_from = w.gift_from,
+    rating = w.rating,
+    notes = w.notes,
+    glass = w.glass,
+    glass_match = w.glass_match,
+    glass_reason = w.glass_reason,
+    glass_source = w.glass_source
+  where id = p_wine_id and user_id = current_user_id;
+
+  if not found then
+    return false;
+  end if;
+
+  for item in
+    select s.location_id, s.bottle_count, nullif(btrim(s.location_detail), '') as location_detail
+    from jsonb_to_recordset(coalesce(p_stock, '[]'::jsonb))
+      as s(location_id uuid, bottle_count integer, location_detail text)
+  loop
+    update public.stock set
+      bottle_count = coalesce(item.bottle_count, bottle_count),
+      location_detail = item.location_detail
+    where wine_id = p_wine_id and location_id = item.location_id and user_id = current_user_id;
+
+    if not found then
+      insert into public.stock (user_id, wine_id, location_id, bottle_count, location_detail)
+      values (current_user_id, p_wine_id, item.location_id, coalesce(item.bottle_count, 0), item.location_detail);
+    end if;
+  end loop;
+
+  return true;
+end;
+$$;
+
+revoke all on function public.update_wine(uuid, jsonb, jsonb) from public, anon;
+grant execute on function public.update_wine(uuid, jsonb, jsonb) to authenticated;
+
+
+-- Bestand an einem Ort um p_delta Flaschen ändern (− beim Entnehmen, + beim
+-- Dazulegen oder beim «Rückgängig»). Gezählt wird in der Datenbank, nicht in der
+-- App: Tippen Vater und Sohn gleichzeitig, geht keine Buchung verloren.
+-- Gibt die neue Anzahl zurück – oder null, wenn dort nicht (mehr) genug
+-- Flaschen liegen. Dann ändert sich nichts.
+create or replace function public.adjust_stock(p_wine_id uuid, p_location_id uuid, p_delta integer)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  new_count integer;
+begin
+  if current_user_id is null then
+    raise exception 'Nicht angemeldet' using errcode = '28000';
+  end if;
+  if p_delta is null or p_delta = 0 or abs(p_delta) > 9999 then
+    raise exception 'Ungültige Anzahl' using errcode = '22023';
+  end if;
+
+  update public.stock
+  set bottle_count = bottle_count + p_delta
+  where wine_id = p_wine_id
+    and location_id = p_location_id
+    and user_id = current_user_id
+    and bottle_count + p_delta >= 0
+  returning bottle_count into new_count;
+
+  if found then
+    return new_count;
+  end if;
+  if p_delta < 0 then
+    return null;
+  end if;
+
+  -- An diesem Ort lag der Wein noch nie: Bestandszeile anlegen.
+  insert into public.stock as s (user_id, wine_id, location_id, bottle_count)
+  values (current_user_id, p_wine_id, p_location_id, p_delta)
+  on conflict (wine_id, location_id)
+    do update set bottle_count = s.bottle_count + excluded.bottle_count
+  returning s.bottle_count into new_count;
+
+  return new_count;
+end;
+$$;
+
+revoke all on function public.adjust_stock(uuid, uuid, integer) from public, anon;
+grant execute on function public.adjust_stock(uuid, uuid, integer) to authenticated;
+
+
+-- Flaschen eines Weins von einem Lagerort an einen anderen verschieben – beides
+-- zusammen oder gar nicht. Gibt false zurück, wenn am Ausgangsort nicht (mehr)
+-- genug Flaschen liegen.
+create or replace function public.move_stock(p_wine_id uuid, p_from uuid, p_to uuid, p_count integer)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+begin
+  if current_user_id is null then
+    raise exception 'Nicht angemeldet' using errcode = '28000';
+  end if;
+  if p_from is null or p_to is null or p_from = p_to
+     or p_count is null or p_count < 1 or p_count > 9999 then
+    raise exception 'Ungültige Angabe' using errcode = '22023';
+  end if;
+
+  update public.stock
+  set bottle_count = bottle_count - p_count
+  where wine_id = p_wine_id
+    and location_id = p_from
+    and user_id = current_user_id
+    and bottle_count >= p_count;
+
+  if not found then
+    return false;
+  end if;
+
+  insert into public.stock as s (user_id, wine_id, location_id, bottle_count)
+  values (current_user_id, p_wine_id, p_to, p_count)
+  on conflict (wine_id, location_id)
+    do update set bottle_count = s.bottle_count + excluded.bottle_count;
+
+  return true;
+end;
+$$;
+
+revoke all on function public.move_stock(uuid, uuid, uuid, integer) from public, anon;
+grant execute on function public.move_stock(uuid, uuid, uuid, integer) to authenticated;
+
+
 -- Keep-alive: kleine Schreib-Abfrage für den täglichen Cron-Job. Darf ohne
 -- Login aufgerufen werden (die Route /api/keepalive prüft das CRON_SECRET) und
 -- kann nichts ausser diese eine Zeile aktualisieren.

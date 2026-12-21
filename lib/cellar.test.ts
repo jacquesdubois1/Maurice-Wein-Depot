@@ -1,0 +1,258 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  NO_FILTER,
+  bottleCount,
+  cellarHeadline,
+  filterCellar,
+  filterSummary,
+  isNarrowed,
+  searchWords,
+  sortCellar,
+  stockLine,
+  type CellarWine,
+} from "./cellar";
+
+const UETIKON = { id: "ort-uetikon", name: "Uetikon" };
+const BERN = { id: "ort-bern", name: "Bern" };
+const LOCATIONS = [UETIKON, BERN];
+
+function wine(overrides: Partial<CellarWine> & Pick<CellarWine, "id" | "name">): CellarWine {
+  return {
+    producer: null,
+    vintage: null,
+    country: null,
+    region: null,
+    appellation: null,
+    grapes: [],
+    color: "rot",
+    sparkling: false,
+    sweet: false,
+    glass: "cabernet_merlot",
+    stock: [],
+    ...overrides,
+  };
+}
+
+const LYNCH = wine({
+  id: "lynch",
+  producer: "Château Lynch-Bages",
+  name: "Pauillac",
+  vintage: 2015,
+  country: "Frankreich",
+  region: "Bordeaux",
+  appellation: "Pauillac",
+  grapes: ["Cabernet Sauvignon", "Merlot"],
+  stock: [
+    { locationId: UETIKON.id, count: 4 },
+    { locationId: BERN.id, count: 2 },
+  ],
+});
+
+const ARVINE = wine({
+  id: "arvine",
+  producer: "Domaine des Muses",
+  name: "Petite Arvine",
+  vintage: 2022,
+  country: "Schweiz",
+  region: "Wallis",
+  grapes: ["Petite Arvine"],
+  color: "weiss",
+  glass: "riesling",
+  stock: [{ locationId: BERN.id, count: 3 }],
+});
+
+const BAROLO = wine({
+  id: "barolo",
+  producer: "G. D. Vajra",
+  name: "Bricco delle Viole",
+  vintage: 2018,
+  country: "Italien",
+  region: "Piemont",
+  appellation: "Barolo",
+  grapes: ["Nebbiolo"],
+  glass: "pinot_noir",
+  stock: [
+    { locationId: UETIKON.id, count: 1 },
+    { locationId: BERN.id, count: 0 },
+  ],
+});
+
+/** Ausgetrunken; lag einmal in Uetikon. */
+const EMILION = wine({
+  id: "emilion",
+  producer: "Château Figeac",
+  name: "St-Émilion Grand Cru",
+  vintage: 2010,
+  appellation: "Saint-Émilion",
+  grapes: ["Merlot"],
+  stock: [{ locationId: UETIKON.id, count: 0 }],
+});
+
+const CELLAR = [LYNCH, ARVINE, BAROLO, EMILION];
+
+const ids = (wines: readonly CellarWine[]) => wines.map((item) => item.id);
+
+describe("Flaschen zählen", () => {
+  it("zählt überall zusammen oder an einem Lagerort", () => {
+    expect(bottleCount(LYNCH)).toBe(6);
+    expect(bottleCount(LYNCH, UETIKON.id)).toBe(4);
+    expect(bottleCount(ARVINE, UETIKON.id)).toBe(0);
+    expect(bottleCount(EMILION)).toBe(0);
+  });
+});
+
+describe("Suche", () => {
+  const search = (text: string) => ids(filterCellar(CELLAR, { ...NO_FILTER, showEmpty: true, search: text }));
+
+  it("findet über Produzent, Name, Region und Rebsorte (SPEC §8)", () => {
+    expect(search("Vajra")).toEqual(["barolo"]);
+    expect(search("Viole")).toEqual(["barolo"]);
+    expect(search("Wallis")).toEqual(["arvine"]);
+    expect(search("Nebbiolo")).toEqual(["barolo"]);
+  });
+
+  it("findet auch über Appellation, Land und Jahrgang", () => {
+    expect(search("Barolo")).toEqual(["barolo"]);
+    expect(search("Schweiz")).toEqual(["arvine"]);
+    expect(search("2015")).toEqual(["lynch"]);
+  });
+
+  it("achtet nicht auf Gross- und Kleinschreibung, Akzente und Bindestriche", () => {
+    expect(search("chateau")).toEqual(["lynch", "emilion"]);
+    expect(search("CHÂTEAU LYNCH BAGES")).toEqual(["lynch"]);
+    expect(search("lynch-bages")).toEqual(["lynch"]);
+  });
+
+  it("setzt «St.» und «Saint» gleich", () => {
+    expect(search("St. Emilion")).toEqual(["emilion"]);
+    expect(search("saint-émilion")).toEqual(["emilion"]);
+  });
+
+  it("findet schon beim Tippen: Ein Wortanfang genügt", () => {
+    expect(search("barol")).toEqual(["barolo"]);
+    expect(search("nebb")).toEqual(["barolo"]);
+    expect(search("arv")).toEqual(["arvine"]);
+  });
+
+  it("verlangt jedes Wort, in beliebiger Reihenfolge", () => {
+    expect(search("merlot 2015")).toEqual(["lynch"]);
+    expect(search("2015 pauillac lynch")).toEqual(["lynch"]);
+    expect(search("merlot wallis")).toEqual([]);
+  });
+
+  it("zeigt bei leerer Suche alles", () => {
+    expect(search("")).toEqual(ids(CELLAR));
+    expect(search("   ")).toEqual(ids(CELLAR));
+    expect(search(" - ")).toEqual(ids(CELLAR));
+    expect(searchWords("  Château   Lynch-Bages ")).toEqual(["chateau", "lynch bages"]);
+  });
+});
+
+describe("Filter", () => {
+  it("blendet ausgetrunkene Weine aus, solange der Schalter aus ist", () => {
+    expect(ids(filterCellar(CELLAR, NO_FILTER))).toEqual(["lynch", "arvine", "barolo"]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, showEmpty: true }))).toEqual(ids(CELLAR));
+  });
+
+  it("zeigt mit Lagerort nur Weine, von denen dort Flaschen liegen", () => {
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, locationId: UETIKON.id }))).toEqual(["lynch", "barolo"]);
+    // Vom Barolo steht in Bern eine Zeile mit null Flaschen: Er liegt dort nicht.
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, locationId: BERN.id }))).toEqual(["lynch", "arvine"]);
+  });
+
+  it("zeigt mit Lagerort und «Ausgetrunkene anzeigen» auch, was dort einmal lag", () => {
+    const uetikon = filterCellar(CELLAR, { ...NO_FILTER, locationId: UETIKON.id, showEmpty: true });
+    expect(ids(uetikon)).toEqual(["lynch", "barolo", "emilion"]);
+    const bern = filterCellar(CELLAR, { ...NO_FILTER, locationId: BERN.id, showEmpty: true });
+    expect(ids(bern)).toEqual(["lynch", "arvine"]);
+  });
+
+  it("filtert nach Farbe und nach Glas", () => {
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, color: "weiss" }))).toEqual(["arvine"]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, color: "rose" }))).toEqual([]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, glass: "pinot_noir" }))).toEqual(["barolo"]);
+  });
+
+  it("verbindet Suche und Filter", () => {
+    expect(
+      ids(filterCellar(CELLAR, { search: "merlot", locationId: UETIKON.id, color: "rot", glass: "", showEmpty: false })),
+    ).toEqual(["lynch"]);
+  });
+
+  it("nennt die eingestellten Filter in Worten", () => {
+    expect(filterSummary(NO_FILTER, LOCATIONS)).toEqual([]);
+    expect(
+      filterSummary({ search: "x", locationId: BERN.id, color: "rose", glass: "syrah_shiraz", showEmpty: true }, LOCATIONS),
+    ).toEqual(["Bern", "Rosé", "Glas Syrah / Shiraz", "mit Ausgetrunkenen"]);
+    // Ein Lagerort, den es nicht mehr gibt, wird nicht genannt.
+    expect(filterSummary({ ...NO_FILTER, locationId: "weg" }, LOCATIONS)).toEqual([]);
+  });
+
+  it("weiss, ob etwas eingestellt ist", () => {
+    expect(isNarrowed(NO_FILTER)).toBe(false);
+    expect(isNarrowed({ ...NO_FILTER, showEmpty: true })).toBe(false);
+    expect(isNarrowed({ ...NO_FILTER, search: "  " })).toBe(false);
+    expect(isNarrowed({ ...NO_FILTER, search: "barolo" })).toBe(true);
+    expect(isNarrowed({ ...NO_FILTER, color: "rot" })).toBe(true);
+  });
+});
+
+describe("Reihenfolge", () => {
+  it("sortiert nach Produzent, Name und Jahrgang, ohne auf Akzente zu achten", () => {
+    const sorted = sortCellar([
+      wine({ id: "5", producer: "Zind-Humbrecht", name: "Riesling" }),
+      wine({ id: "3", producer: "Écard", name: "Savigny", vintage: 2019 }),
+      wine({ id: "2", producer: "domaine Leflaive", name: "Puligny" }),
+      wine({ id: "4", producer: "Écard", name: "Savigny", vintage: 2017 }),
+      wine({ id: "1", producer: "Château Margaux", name: "Margaux" }),
+    ]);
+    expect(sorted.map((item) => item.id)).toEqual(["1", "2", "4", "3", "5"]);
+  });
+
+  it("ordnet Weine ohne Produzent nach ihrem Namen ein und ohne Jahrgang ans Ende", () => {
+    const sorted = sortCellar([
+      wine({ id: "c", producer: "Gantenbein", name: "Pinot Noir", vintage: null }),
+      wine({ id: "a", producer: null, name: "Dôle Blanche" }),
+      wine({ id: "b", producer: "Gantenbein", name: "Pinot Noir", vintage: 2020 }),
+    ]);
+    expect(sorted.map((item) => item.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("verändert die übergebene Liste nicht", () => {
+    const input = [LYNCH, ARVINE];
+    sortCellar(input);
+    expect(ids(input)).toEqual(["lynch", "arvine"]);
+  });
+});
+
+describe("Anzeige", () => {
+  it("nennt den Bestand je Ort in der Reihenfolge der Lagerorte", () => {
+    expect(stockLine(LYNCH, LOCATIONS)).toBe("Uetikon 4 · Bern 2");
+    expect(stockLine(LYNCH, [BERN, UETIKON])).toBe("Bern 2 · Uetikon 4");
+    expect(stockLine(BAROLO, LOCATIONS)).toBe("Uetikon 1");
+    expect(stockLine(EMILION, LOCATIONS)).toBe("Ausgetrunken");
+  });
+
+  it("zeigt oben die Gesamtzahl der Flaschen", () => {
+    const shown = filterCellar(CELLAR, NO_FILTER);
+    expect(cellarHeadline(shown, NO_FILTER, LOCATIONS)).toEqual({ bottles: "10 Flaschen", wines: "3 Weine" });
+  });
+
+  it("zeigt mit Ort-Filter die Zahl an diesem Ort", () => {
+    const filter = { ...NO_FILTER, locationId: UETIKON.id };
+    expect(cellarHeadline(filterCellar(CELLAR, filter), filter, LOCATIONS)).toEqual({
+      bottles: "5 Flaschen in Uetikon",
+      wines: "2 Weine",
+    });
+  });
+
+  it("zählt nur, was gerade angezeigt wird", () => {
+    const filter = { ...NO_FILTER, search: "arvine" };
+    expect(cellarHeadline(filterCellar(CELLAR, filter), filter, LOCATIONS)).toEqual({
+      bottles: "3 Flaschen",
+      wines: "1 Wein",
+    });
+    expect(cellarHeadline([], NO_FILTER, LOCATIONS)).toEqual({ bottles: "0 Flaschen", wines: "0 Weine" });
+  });
+});

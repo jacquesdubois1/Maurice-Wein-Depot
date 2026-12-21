@@ -14,12 +14,26 @@ Programme, Logs und Daten liegen ausserhalb des Projekts unter `~/.cache/maurice
 tools/local-supabase/start.sh                 # starten; spielt supabase/schema.sql ein
 tools/local-supabase/start.sh --reset         # Datenbank verwerfen und neu aufbauen
 tools/local-supabase/create-user.sh test@example.com nur-lokal-zum-testen
-node tools/local-supabase/check.mjs           # Rechte, RLS, Standard-Lagerorte prüfen
+node tools/local-supabase/check.mjs           # 63 Prüfungen: Rechte, RLS, Lagerorte, Wein und Bestand
+npm run seed                                  # Beispieldaten: keller@example.com mit elf Weinen
+npm run seed -- --reset                       # … vorher alle Weine und Regeln dieses Kontos löschen
 tools/local-supabase/gen-types.sh             # lib/supabase/database.types.ts neu erzeugen
 tools/local-supabase/stop.sh
 ```
 
 `start.sh` schreibt die Werte für `.env.local` nach `$LOCAL_SUPABASE_HOME/env`.
+
+## Beispieldaten
+
+`seed.mjs` (SPEC §10) legt das Konto `keller@example.com` an (Passwort `nur-lokal-zum-testen`,
+änderbar mit `SEED_EMAIL` und `SEED_PASSWORD`) und füllt es mit elf Weinen: alle Farben, Schaumwein
+und Süsswein, beide Lagerorte, ein Geschenk, ein ausgetrunkener Wein. Das Glas rechnet dieselbe
+Logik aus wie die App (`lib/glasses.ts`). Hat das Konto schon Weine, ändert das Skript nichts.
+
+`local.mjs` ist der gemeinsame Zugang für `seed.mjs` und `tools/browser-checks/phase3.mjs`:
+Konto anlegen oder anmelden, Standard-Lagerorte holen, Konto leeren. Es liest die Werte aus
+`$LOCAL_SUPABASE_HOME/env` und weigert sich, mit einer Adresse ausserhalb des eigenen Rechners
+zu arbeiten – ein echtes Projekt lässt sich damit nicht versehentlich leeren.
 
 ## Grenzen
 

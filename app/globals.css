@@ -39,6 +39,7 @@
      Sie zeigt die Farbe des Weins und sonst nichts – nie für Text oder Bedienung. */
   --color-wine-rot: #7a1f30;
   --color-wine-weiss: #e6cc74;
+  --color-wine-rose: #e79a8c;
 
   --font-sans: var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
@@ -57,6 +58,8 @@
   --text-3xl--line-height: calc(40 / 32);
 
   --shadow-card: 0 1px 2px rgb(31 26 23 / 0.05);
+  /* Für das eine Element, das über dem Inhalt schwebt: «Wein erfassen» im Keller */
+  --shadow-float: 0 4px 12px rgb(31 26 23 / 0.22);
 
   /* Eine Kurve für alle Übergänge, kurz für Rückmeldungen. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);

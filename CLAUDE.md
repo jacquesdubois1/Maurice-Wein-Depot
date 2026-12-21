@@ -23,14 +23,14 @@ fasst die Konventionen zusammen und hält fest, was beim Bauen geprüft und ents
 | Phase | Inhalt | Fertig, wenn | Stand |
 |---|---|---|---|
 | 1 | Projekt, `supabase/schema.sql` (Tabellen, RLS, Bucket), Auth, Standard-Lagerorte | Login funktioniert, Uetikon und Bern existieren | abgenommen |
-| 2 | Glas-Logik in `lib/glasses.ts` mit allen Pflicht-Tests | Tests grün, ohne UI | gebaut, wartet auf OK |
-| 3 | Keller: Erfassen von Hand, Liste, Detail, Bestand pro Ort, Verschieben, Rückgängig | Ein Wein lässt sich komplett verwalten | offen |
+| 2 | Glas-Logik in `lib/glasses.ts` mit allen Pflicht-Tests | Tests grün, ohne UI | abgenommen |
+| 3 | Keller: Erfassen von Hand, Liste, Detail, Bestand pro Ort, Verschieben, Rückgängig | Ein Wein lässt sich komplett verwalten | gebaut, wartet auf OK |
 | 4 | Etikett-Scan mit Wein-Info, Trinkreife-Badge und -Filter, Duplikat-Prüfung, KI-Fallback fürs Glas, Tageslimit | Etikett-Foto füllt Formular und Wein-Info | offen |
 | 5 | Merkliste, Kauf-Links, «in den Keller» | Kompletter Ablauf Restaurant → Keller | offen |
 | 6 | Glas-Finder, Einstellungen, CSV-Export, PWA, Keep-alive-Cron | App auf dem Handy installierbar | offen |
 | 7 | `README.md` | Deploy allein möglich | offen |
 
-Dazu gehört ein Seed-Skript mit etwa zehn Beispielweinen (ab Phase 3 sinnvoll).
+Das Seed-Skript mit elf Beispielweinen gibt es seit Phase 3: `npm run seed` (nur lokal, eigenes Konto).
 
 ### Nicht im Umfang – nicht bauen
 
@@ -55,15 +55,20 @@ Lokale Datenbank und Auth ohne Docker (Linux mit Root, z. B. Cloud-Container) �
 ```bash
 tools/local-supabase/start.sh                 # Postgres + Supabase Auth + PostgREST, spielt schema.sql ein
 tools/local-supabase/create-user.sh <e-mail> <passwort>
-node tools/local-supabase/check.mjs           # 40 Prüfungen: RLS, Rechte, Standard-Lagerorte
+node tools/local-supabase/check.mjs           # 63 Prüfungen: RLS, Rechte, Lagerorte, Wein und Bestand
+npm run seed                                  # Beispieldaten: keller@example.com mit elf Weinen (-- --reset: neu)
 tools/local-supabase/gen-types.sh             # lib/supabase/database.types.ts neu erzeugen
 node tools/browser-checks/phase1.mjs          # Ablauf im Handy-Browser (braucht Playwright, siehe README dort)
+node tools/browser-checks/phase3.mjs          # ein Wein von Anfang bis Ende, zweites Gerät, ohne Netz
 node tools/browser-checks/phones.mjs          # Samsung-Profile hoch und quer, Fingertipps, Dunkelmodus, Tempo
 node tools/browser-checks/dev.mjs             # startet selbst «next dev» und prüft, dass niemand etwas meldet
 ```
 
-Weitere Prüfläufe (Störung bei Supabase, Dauer-Anmeldung auf zwei Geräten) und die Variable `SERVER_LOG`
-stehen in `tools/browser-checks/README.md`. Vor dem Abschluss einer Phase alle laufen lassen.
+Weitere Prüfläufe (Störung bei Supabase, Dauer-Anmeldung auf zwei Geräten), die drei Testkonten und
+die Variable `SERVER_LOG` stehen in `tools/browser-checks/README.md`. Vor dem Abschluss einer Phase
+alle laufen lassen – `outage.mjs` nach den anderen, weil es absichtlich einen Fehler ins Server-Log
+schreibt. Das Konto `test@example.com` bleibt leer (leere Zustände), die Beispielweine liegen in
+`keller@example.com`.
 
 ## Smartphone zuerst – gilt für jeden Bildschirm
 
@@ -86,9 +91,10 @@ Handy gebaut und dort geprüft.
   Zoomen mit zwei Fingern nie sperren. Jedes Antippbare zeigt den Druck über `active:`.
 - **Dunkelmodus:** `color-scheme: only light` (Meta-Angabe und CSS) nicht entfernen. Mit blossem
   `light` dunkelt Chrome die App ab, wenn das Handy im Dunkelmodus ist – nachgemessen in `phones.mjs`.
-- **Leicht:** Gemessen in Phase 1: erster Aufruf rund 300 kB, jeder weitere Start unter 30 kB, erstes
-  Bild im langsamen Mobilfunknetz nach 0.7 s. Obergrenzen stehen in `phones.mjs`. Fotos immer über
-  `next/image` und vor dem Hochladen verkleinern (SPEC §6).
+- **Leicht:** Gemessen in Phase 3: erster Aufruf rund 340 kB (leerer Keller) bzw. 360 kB (Keller mit
+  zehn Weinen), jeder weitere Start unter 30 kB, erstes Bild im langsamen Mobilfunknetz nach 0.8 s.
+  Obergrenzen stehen in `phones.mjs`. Fotos immer über `next/image` und vor dem Hochladen
+  verkleinern (SPEC §6).
 - **Prüfen:** `node tools/browser-checks/phones.mjs` – Samsung-Profile hoch und quer mit Fingertipps.
   Neue Bildschirme dort aufnehmen.
 - Kommt mit Phase 6 (PWA): Symbol auf dem Startbildschirm, Start ohne Browser-Leiste
@@ -105,6 +111,13 @@ Handy gebaut und dort geprüft.
   Neue Farbpaare erst nachrechnen (Text ≥ 4.5:1, besser ≥ 7:1).
 - **Ein Hauptknopf pro Bildschirm** (`variant="primary"`, Tinte). Alles andere `secondary`,
   Löschen/Abmelden `danger` und immer mit Rückfrage.
+- **Rückfragen immer über `components/ui/confirm.tsx`** (Löschen, Verwerfen, Abmelden). Die Frage
+  klappt an der Stelle des Knopfs auf und rollt ins Bild – dabei gerät «Ja, …» genau unter den
+  Finger (nachgemessen: nach rund 0.1 s). Darum zählt ein Tipp auf «Ja, …» oder «Abbrechen» erst
+  0.8 s nach dem Aufklappen: Wer doppelt tippt, löscht nichts. Nicht entfernen.
+- **Nichts Antippbares taucht unter dem Finger auf.** Was nach einem Tipp erscheint (Hinweis,
+  Rückfrage, Formular), darf an der eben berührten Stelle keinen Knopf mit Folgen haben – oder er
+  zählt wie oben erst nach einem Moment. Und: Auf der Seite verschiebt sich nichts von selbst.
 - **Keine versteckten Gesten, nichts nur per Hover.** Symbole nie ohne Wort daneben.
 - **Ladezustände sichtbar** (`components/ui/loading.tsx`), **Fehler in normaler Sprache** ohne Fachbegriffe
   (`components/ui/notice.tsx`, `components/error-view.tsx`). Eingaben nach einem Fehler nie verwerfen.
@@ -124,15 +137,16 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
 - **Charakter:** persönlich, gelassen, genau.
 - **Welt:** Kellerbuch und Flaschenetikett – Etikettenpapier, Tinte, die rote Kapsel am Flaschenhals.
 - **Momente** (dort darf es reich werden, sonst nirgends): das fotografierte Etikett jedes Weins
-  (ab Phase 3/4) und die Gläser als Zeichnung. Gebaut sind die Zeichnungen der beiden leeren
-  Zustände: die erste Flasche im Regal (Keller) und die sechs Gläser im Regal (Glas-Finder),
-  beide in `components/drawings/`.
+  (ab Phase 4) und die Gläser als Zeichnung. Gebaut sind die Zeichnungen der beiden leeren
+  Zustände – die erste Flasche im Regal (Keller) und die sechs Gläser im Regal (Glas-Finder) – und
+  die stehende Flasche, die auf Karte und Wein-Seite den Platz des Fotos hält, bis es Fotos gibt
+  (alle in `components/drawings/`).
 - **Signatur:** der Umriss des Glases – überall dort, wo es um die Wahl des Glases geht, sonst
   nirgends. Gebaut als Reihe der sechs Gläser (`components/drawings/glass-shelf.tsx`). Das
-  einzelne Glas neben einer Empfehlung kommt mit Phase 3/6 aus denselben Formen
-  (`lib/glass-shapes.ts`), eingeschenkt mit 1 dl in der Farbe des Weins, um den es gerade geht.
-  **Die Formen sind nachgerechnet, aber nicht mit den echten Gläsern verglichen** (siehe
-  «Entscheidungen»).
+  einzelne Glas neben einer Empfehlung ist vorgesehen, aus denselben Formen
+  (`lib/glass-shapes.ts`) und eingeschenkt mit 1 dl in der Farbe des Weins, um den es gerade
+  geht – aber erst nach dem Abgleich: **Die Formen sind nachgerechnet, nicht mit den echten
+  Gläsern verglichen** (siehe «Entscheidungen»). Bis dahin steht das Glas im Keller als Text.
 
 **Rahmen** (Entscheid des Auftraggebers, 18.12.2026: «Rot nur oben»)
 
@@ -177,7 +191,7 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
 - **Zeichnungen** (`components/drawings/`): Seitenriss, gezeichnet in Millimetern. Strich in `ink`,
   so stark wie bei den Symbolen und unabhängig von der Grösse (`line.ts`). Dazu höchstens eine
   Farbfläche, und die bedeutet etwas: der Wein im Glas, die Kapsel der Flasche (`wine-rot`,
-  `wine-weiss`; Rosé bekommt seine Farbe, sobald der erste Rosé angezeigt wird). Was gezeichnet
+  `wine-weiss`, `wine-rose`). Was gezeichnet
   ist, steht oder liegt auf einer Linie – dem Regalbrett. Keine Schatten, keine Verläufe, kein
   Rot der Marke, kein Text in der Zeichnung. Neue Zeichnungen nur für Dinge, die es in diesem
   Keller wirklich gibt.
@@ -188,9 +202,12 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
 **Nachgemessen** wird davon nur ein Teil (`tools/browser-checks/`): Schriftgewicht höchstens 500 und
 kein Rot der Marke im Inhalt, auch nicht als Fläche oder Strich einer Zeichnung – auf jedem
 geprüften Bildschirm (`lib.mjs`); der Rahmen «Rot nur oben» und dass die Zeichnungen in ihre Karte
-passen in `phones.mjs`. Die Masse der Gläser prüft `lib/glass-shapes.test.ts`. Abstände, Texte,
-Ecken und Symbole prüft kein Skript: beim Bauen selbst einhalten und neue Bildschirme auf dem
-Handy-Profil ansehen.
+passen in `phones.mjs`. Die Masse der Gläser prüft `lib/glass-shapes.test.ts`. Aus «Bedienung»
+gemessen: Schrift mindestens 18 px, Antippbares mindestens 48 px, kein Querscrollen (`lib.mjs`),
+dazu seit Phase 3, dass «Rückgängig» nie auf der bedienten Zeile liegt (`phones.mjs`) und dass
+ein sofortiger zweiter Tipp keine Rückfrage beantwortet (`phase1.mjs`, `phase3.mjs`). Abstände,
+Texte, Ecken und Symbole prüft kein Skript: beim Bauen selbst einhalten und neue Bildschirme auf
+dem Handy-Profil ansehen. Nicht nachstellen lässt sich die echte Bildschirmtastatur des Handys.
 
 ## Sicherheit und Betrieb (SPEC §4)
 
@@ -279,12 +296,83 @@ Entscheide, die über den Wortlaut der SPEC hinausgehen (21.12.2026, dem Auftrag
 
 Offen für die nächsten Phasen:
 
-- Phase 3: Das Formular braucht Farbe, Schaumwein, Süsswein, Holz und die Rebsorten in der
-  Reihenfolge ihrer Bedeutung – sonst kann die Liste nicht richtig sperren.
 - Phase 4: Die SPEC speichert die KI-Antwort «für Appellation bzw. Hauptrebsorte». Bei weiten
   Appellationen («Valais») spricht alles für die Rebsorte; beim Bauen festlegen und melden.
+  Für «merken» von Hand ist das seit Phase 3 entschieden (`ruleTarget`, Abschnitt «Keller»).
+- Phase 4: Wird ein Wein bearbeitet, dessen Glas von der KI kam, rechnet `resolveGlass` neu. Es
+  braucht dann die gemerkte KI-Regel – sonst fällt der Wein auf den Standard zurück.
 - Phase 5/6: Merkliste ohne Farbe und Glas-Finder mit freiem Text – `matchRiedelList` je Farbe
   aufrufen und Treffer über `fallback` weglassen, solange die Farbe nicht bekannt ist.
+
+## Keller (SPEC §8) – so ist er gebaut
+
+Phase 3 ist «von Hand»: kein Foto, kein Scan. Solange es keine Fotos gibt, steht auf Karte und
+Wein-Seite die Zeichnung einer stehenden Flasche; ihre Kapsel trägt die Farbe des Weins
+(`components/drawings/bottle.tsx`). Trinkreife, Wein-Info und Duplikat-Prüfung kommen mit Phase 4,
+«Nachkaufen» mit Phase 5, Lagerorte und Regeln verwalten mit Phase 6.
+
+**Daten**
+
+- Lesen: `lib/wines.ts` (`getCellar`, `getWine`, `getGlassRules`, `getWinesForGlass`).
+- Ändern: vier Server Actions in `app/(app)/wein/actions.ts` – `saveWine`, `changeStock`,
+  `moveStock`, `deleteWine`. Jede beginnt mit `requireUser()`, prüft ihre Eingaben selbst und gibt
+  erwartbare Fehler als Wert zurück (Texte in `lib/wine-errors.ts`). Nach jeder Änderung `refresh()`.
+- Was mehrere Zeilen zugleich ändert, ist eine SQL-Funktion in `schema.sql` (`security invoker`,
+  läuft also unter RLS): `create_wine`, `update_wine`, `adjust_stock`, `move_stock`.
+- **Gezählt wird in der Datenbank.** `adjust_stock` bucht eine Differenz und gibt `null` zurück,
+  wenn dort nicht genug Flaschen liegen. Die Zahl auf dem Bildschirm springt sofort um
+  (`useOptimistic`) und fällt zurück, wenn die Buchung scheitert.
+- **Zwei Geräte, ein Konto:** Ein Formular überschreibt keine Zahl, die es nicht angefasst hat
+  (`stockChanges` vergleicht mit dem Stand beim Öffnen; `bottle_count: null` heisst «nicht
+  anfassen»). Ist der Bestand inzwischen anders oder der Wein gelöscht, lädt die Seite neu und sagt
+  es (`stockEmpty`, `moveShort`, `stockGone`; im Ergebnis `stale: true`).
+- Ein Wein ohne Flaschen bleibt gespeichert (SPEC §5) und erscheint mit «Ausgetrunkene anzeigen».
+  Bestandszeilen mit 0 bleiben stehen; ein neuer Wein braucht mindestens eine Flasche.
+
+**Bildschirme**
+
+- **Keller** (`components/cellar/`): Suche und Filter laufen im Browser über die geladene Liste
+  (`lib/cellar.ts`) und bleiben stehen, wenn man einen Wein öffnet und zurückkommt. Gesucht wird in
+  Produzent, Name, Region und Rebsorten, dazu in Appellation, Land und Jahrgang. Oben steht, was
+  gerade gezeigt wird («35 Flaschen · 10 Weine», mit Ort-Filter «16 Flaschen in Bern · 5 Weine»).
+  Feste Reihenfolge: Produzent, Name, Jahrgang.
+- **«Wein erfassen»** ist der Knopf unten rechts über der Tab-Leiste, mit «+» und Wort
+  (`add-wine-button.tsx`). Seine runden Enden sind die eine Ausnahme von «keine Pillen»
+  (SPEC §8: «Runder Button»).
+- **Wein** (`components/wine/wine-detail.tsx`): Glas, Bestand, Angaben, Bearbeiten, Löschen. Die
+  Seite hat keinen Hauptknopf; «Verschieben» ist der Hauptknopf im aufgeklappten Formular. «−» und
+  «+» tragen nur das Zeichen (die SPEC nennt sie so) und ein `aria-label`. Unter 360 px Breite sind
+  sie 48 statt 56 px gross, damit der Name des Lagerorts daneben auf einer Zeile Platz hat.
+- **«Rückgängig»** (`stock-panel.tsx`): flacher Hinweis für 10 Sekunden, fest über der Tab-Leiste.
+  Mehrmals «−» am selben Ort zählt zusammen. Läge er unten auf den Knöpfen, die gerade bedient
+  werden (tiefer als 96 px über der Tab-Leiste), steht er oben unter der Kopfzeile: Die Zahl, die
+  sich eben geändert hat, bleibt sichtbar, und beim zweiten «−» liegt nie «Rückgängig» unter dem
+  Finger. Der Ort steht im Satz erst ab 480 px Breite; vorgelesen wird er immer.
+- **Formular** für Erfassen und Bearbeiten (`components/wine/wine-form.tsx`, Logik und Meldungen in
+  `lib/wine-form.ts`). Pflicht sind Name, Farbe und beim Erfassen mindestens eine Flasche. Geprüft
+  wird beim Speichern – im Browser und noch einmal in der Server Action; danach steht das erste
+  Feld mit Fehler angewählt im Bild. «Abbrechen» fragt nur nach, wenn etwas geändert wurde. Nach
+  Speichern oder Abbrechen geht es dorthin zurück, woher man kam (`lib/leave.ts`).
+- **Entwurf** (nur beim Erfassen, SPEC §8): Jede Änderung liegt sofort in `localStorage`
+  (`NEW_WINE_DRAFT_KEY`). Beim nächsten Öffnen ist er wieder da, mit Hinweis und «Entwurf verwerfen».
+- **Glas im Formular:** Die Empfehlung rechnet der Browser beim Tippen (`recommendGlass`), die
+  Server Action beim Speichern noch einmal (`resolveGlass` in `lib/wine-glass.ts`). «Anderes Glas
+  wählen» zeigt die sechs Gläser; wer das empfohlene wählt, hat nichts von Hand gewählt. Dazu
+  «Für alle … merken» (`ruleTarget`): Gilt schon eine eigene Regel, wird sie geändert; sonst bei
+  einer einzigen Rebsorte die Rebsorte, bei einem Verschnitt die Appellation, ohne Appellation die
+  Hauptsorte, ohne Rebsorten die Region. Nach dem Merken werden die anderen Weine nachgeführt
+  (`glassChanges`), ausser denen mit `glass_source = manuell`.
+- **Holz** ist ein Kästchen: angekreuzt heisst ja, leer heisst unbekannt (zählt wie «ohne Holz»).
+- **Kein Glasumriss neben der Empfehlung**, solange die Formen nicht mit den echten Gläsern
+  verglichen sind: Das Glas steht als Text da (`glass-name.tsx`; der Kurzname bricht nicht um).
+- **Wein, den es nicht gibt:** gewöhnliche Ansicht `wine-gone.tsx` («Diesen Wein gibt es nicht
+  mehr»), nicht `notFound()` – siehe «Technik».
+
+**Nicht gebaut, für später vorgemerkt**
+
+- Phase 6: Kommt die App aus dem Hintergrund zurück, liest sie nicht von selbst neu. Ein
+  `router.refresh()` an dieser Stelle fällt bei schlechtem Netz auf ein hartes Neuladen zurück und
+  könnte ein halb ausgefülltes Formular kosten. Mit dem Hinweis «Keine Verbindung» zusammen lösen.
 
 ## Technik – geprüfter Stand (Dezember 2026)
 
@@ -307,13 +395,28 @@ Offen für die nächsten Phasen:
   einer Server Component braucht, ruft vorher ebenfalls `await io()` auf (hinter `<Suspense>`).
 - Nach Änderungen immer auch das Server-Log ansehen (`next start` und `next dev`): Solche Meldungen
   brechen weder Build noch Seite, stehen aber dort.
+- **Server Actions** (Phase 3): `proxy.ts` lässt Anfragen mit `next-action` auch ohne Login durch –
+  die Aktion prüft selbst (`requireUser()` leitet auf `/login` um; nachgestellt in `phase3.mjs`).
+  Im Browser wirft ein `redirect()` aus der Aktion eine Ausnahme: in jedem `catch` zuerst
+  `unstable_rethrow(error)`. `refresh()` aus `next/cache` liest die aktuelle Seite neu und verwirft
+  auch die Seiten, die für «zurück» bereitliegen.
+- **Verlassene Seiten bleiben eingehängt** (`display: none`) und behalten ihren Zustand. Folgen:
+  IDs über `useId()`; was zum Moment gehört (offene Rückfrage, Hinweis, Meldung), in
+  `useLayoutEffect(() => () => …, [])` zurücksetzen; ein Formular, das bei jedem neuen Aufruf frisch
+  beginnen soll, bekommt `key={useRouter().bfcacheId}` (bleibt bei «zurück» gleich).
+- **`notFound()` hinter `<Suspense>`** (also überall, wo Daten des Kontos gelesen werden) lässt den
+  Browser bei jedem Aufruf «Minified React error #419» melden. Stattdessen eine gewöhnliche Ansicht
+  zurückgeben (`wine-gone.tsx`).
+- `params` ist ein Promise: unverändert an die `async`-Komponente hinter `<Suspense>` weitergeben.
+- CSS: `:read-only` trifft auch jedes `<select>` (nicht zum Einfärben gesperrter Felder nehmen).
+  Mehrzeilige Felder wachsen mit `field-sizing: content`.
 
 **Supabase** (`@supabase/ssr` 0.12, `@supabase/supabase-js` 2.120)
 
 - Env-Namen: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Format
   `sb_publishable_…`; die alten `anon`-JWTs funktionieren weiterhin).
 - Server: `lib/supabase/server.ts` (`createClient()`, pro Anfrage neu). Ein Browser-Client kommt erst
-  dazu, wenn Fotos direkt in den Storage hochgeladen werden (Phase 3/4).
+  dazu, wenn Fotos direkt in den Storage hochgeladen werden (Phase 4).
 - `supabase/schema.sql` ist die einzige Quelle für die Datenbank und **mehrfach ausführbar**
   (SQL-Editor). Nach jeder Änderung: `start.sh`, `check.mjs`, `gen-types.sh`.
   `lib/supabase/database.types.ts` nie von Hand ändern.
@@ -349,6 +452,11 @@ Offen für die nächsten Phasen:
   wie bei Vivino: Fünf Felder mit 18-px-Schrift haben auf einem Handy keinen Platz.
 - **Aussehen weicht vom Vivino-Vorbild ab:** Rot nur im Band oben, Tab-Leiste hell, Hauptknopf in Tinte
   statt Grün (Entscheid des Auftraggebers nach dem unslop-Durchgang, siehe «Gestaltung»).
+- **Keller (Phase 3):** Was über den Wortlaut der SPEC hinausgeht, steht im Abschnitt «Keller» –
+  vor allem: Flaschen-Zeichnung statt Foto bis Phase 4, «Rückgängig» als Hinweis für 10 Sekunden,
+  der der bedienten Zeile ausweicht, Rückfragen mit Schutz vor doppeltem Antippen, Suche auch in
+  Appellation, Land und Jahrgang, Regel-Schlüssel für «merken».
+- **Abmelden** nutzt seit Phase 3 dieselbe Rückfrage wie alles andere (`components/ui/confirm.tsx`).
 - **Glasumrisse sind berechnet, nicht abgezeichnet** (`lib/glass-shapes.ts`, zweiter unslop-Durchgang
   am 18.12.2026). Quellen: riedel.com für Höhe (245 mm bei allen) und Inhalt, barstuff.com für den
   Durchmesser von Kelch und Öffnung (Syrah, Sauvignon Blanc, Riesling, Chardonnay). Die Kelchhöhe
@@ -367,16 +475,26 @@ Offen für die nächsten Phasen:
 ```
 app/                     Seiten. (app)/ = alles nach dem Login mit Kopfzeile und Tab-Leiste
   login/                 Login (Server Action in actions.ts)
-components/              Bausteine; ui/ = Knopf, Karte, Hinweis, Ladezustand, leerer Zustand
-  drawings/              Zeichnungen: sechs Gläser im Regal, erste Flasche
+  (app)/wein/            neu/, [id]/, [id]/bearbeiten/ und die Server Actions (actions.ts)
+components/              Bausteine
+  ui/                    Knopf, Karte, Feld, Auswahl, Zähler, Rückfrage, Hinweis, Ladezustand, leerer Zustand
+  cellar/                Keller: Liste mit Suche und Filter, Knopf «Wein erfassen»
+  wine/                  Wein-Seite, Bestand mit «Rückgängig» und Verschieben, Formular, Löschen
+  drawings/              Zeichnungen: sechs Gläser im Regal, erste Flasche, stehende Flasche
 lib/                     Logik ohne UI, mit Tests daneben (*.test.ts)
   glasses.ts             Glas-Empfehlung: die sechs Gläser, Riedels Liste, Regeln, Standard
   glass-shapes.ts        Masse und Umrisse der sechs Gläser
+  wines.ts               Weine, Bestand und Regeln lesen
+  cellar.ts              Suche, Filter, Reihenfolge und Zahlen im Keller
+  wine-form.ts           Formular: lesen, prüfen, Entwurf, Änderungen am Bestand
+  wine-glass.ts          Glas beim Speichern: Wahl von Hand, «merken», andere Weine nachführen
+  wine-text.ts           Wörter und Zahlen rund um den Wein (Flaschen, CHF, Titel)
+  wine-errors.ts         Meldungen und Fehler der Datenbank in normaler Sprache
   supabase/              Server-Client, Sitzungs-Proxy, erzeugte Typen
 proxy.ts                 Sitzung erneuern, Zugriff ohne Login sperren
 supabase/schema.sql      Tabellen, RLS, Funktionen, Bucket
-tools/local-supabase/    lokale Testumgebung ohne Docker
-tools/browser-checks/    Abläufe im Handy-Browser (Playwright): Phase 1, Samsung-Profile, Störung, Sitzung, Dev-Modus
+tools/local-supabase/    lokale Testumgebung ohne Docker, Beispieldaten (seed.mjs)
+tools/browser-checks/    Abläufe im Handy-Browser (Playwright): Phase 1, Phase 3, Samsung-Profile, Störung, Sitzung, Dev-Modus
 docs/SPEC.md             Spezifikation
 ```
 

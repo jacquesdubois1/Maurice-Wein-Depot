@@ -189,12 +189,70 @@ export async function checkRules(page, name) {
   );
 }
 
-export async function login(page) {
+export async function login(page, email = EMAIL, password = PASSWORD) {
   await page.goto(`${BASE}/login`);
-  await page.getByLabel("E-Mail-Adresse").fill(EMAIL);
-  await page.getByLabel("Passwort", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("E-Mail-Adresse").fill(email);
+  await page.getByLabel("Passwort", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Anmelden" }).click();
   await page.waitForURL(`${BASE}/`);
+}
+
+/** Überschrift des leeren Kellers (components/cellar/cellar.tsx). */
+export const EMPTY_CELLAR = "Noch keine Flasche im Keller";
+
+/** Wartet, bis der Keller seine Daten zeigt: den leeren Zustand oder den ersten Wein. */
+export async function cellarReady(page, options = {}) {
+  await page
+    .getByRole("heading", { name: EMPTY_CELLAR })
+    .or(page.getByRole("main").getByRole("listitem").first())
+    .first()
+    .waitFor(options);
+}
+
+/**
+ * Auf eine Rückfrage antworten wie ein Mensch: nicht im selben Augenblick. Kurz nach dem
+ * Aufklappen zählt ein Tipp auf «Ja, …» oder «Abbrechen» nicht – Schutz vor doppeltem
+ * Antippen (components/ui/confirm.tsx).
+ */
+export async function answer(locator, how = "click") {
+  await locator.waitFor();
+  await sleep(0.9);
+  await locator[how]();
+}
+
+/** Tippt sofort auf die Mitte eines Elements – ohne die Wartezeiten, die Playwright sonst einlegt. */
+export async function tapNow(page, locator) {
+  const box = await locator.boundingBox();
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+/**
+ * Wartet, bis die Seite stillsteht. Rückfragen und Formulare rollen weich ins Bild (rund
+ * 0.3 s). Ein Screenshot mitten im Rollen zeigt Kopfzeile und Tab-Leiste um einige Pixel
+ * verschoben, obwohl sie auf dem Handy fest am Rand stehen – nachgemessen in Phase 3.
+ */
+export async function settled(page) {
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        let last = window.scrollY;
+        let still = 0;
+        const tick = () => {
+          still = window.scrollY === last ? still + 1 : 0;
+          last = window.scrollY;
+          if (still >= 6) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        setTimeout(resolve, 2000);
+      }),
+  );
+}
+
+/** Screenshot nach SHOTS/<name>.png – erst, wenn nichts mehr rollt. */
+export async function screenshot(page, name, options = {}) {
+  await settled(page);
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`), ...options });
 }
 
 export async function sessionCookie(context) {

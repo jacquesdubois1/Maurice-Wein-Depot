@@ -20,8 +20,15 @@ describe("Tab-Leiste", () => {
     expect(activeTabId("/einstellungen")).toBe("einstellungen");
   });
 
+  it("zählt die Seiten eines Weins zum Keller", () => {
+    expect(activeTabId("/wein/neu")).toBe("keller");
+    expect(activeTabId("/wein/0b0e7a52-6f0c-4c1e-9d2a-3f1b2c4d5e6f")).toBe("keller");
+    expect(activeTabId("/wein/0b0e7a52-6f0c-4c1e-9d2a-3f1b2c4d5e6f/bearbeiten")).toBe("keller");
+  });
+
   it("hebt bei unbekannten oder nur ähnlichen Adressen nichts hervor", () => {
     expect(activeTabId("/login")).toBeNull();
+    expect(activeTabId("/weinkarte")).toBeNull();
     expect(activeTabId("/merkliste-alt")).toBeNull();
     expect(activeTabId("/gibt-es-nicht")).toBeNull();
   });

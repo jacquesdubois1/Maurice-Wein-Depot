@@ -393,6 +393,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      adjust_stock: {
+        Args: { p_delta: number; p_location_id: string; p_wine_id: string }
+        Returns: number
+      }
+      create_wine: { Args: { p_stock: Json; p_wine: Json }; Returns: string }
       ensure_default_locations: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -410,6 +415,19 @@ export type Database = {
         }
       }
       keepalive_ping: { Args: Record<PropertyKey, never>; Returns: string }
+      move_stock: {
+        Args: {
+          p_count: number
+          p_from: string
+          p_to: string
+          p_wine_id: string
+        }
+        Returns: boolean
+      }
+      update_wine: {
+        Args: { p_stock: Json; p_wine: Json; p_wine_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
       glass_key:

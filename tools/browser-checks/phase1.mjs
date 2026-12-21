@@ -1,23 +1,30 @@
 // Phase 1 im Handy-Browser: Login, Standard-Lagerorte, Tab-Leiste, Abmelden.
+// Das Konto (TEST_EMAIL) muss leer sein: Geprüft wird auch der Keller ohne Wein.
 // Aufruf und Voraussetzungen: siehe README.md in diesem Ordner.
 import {
   BASE,
   EMAIL,
+  EMPTY_CELLAR,
   PASSWORD,
   SHOTS,
+  answer,
+  cellarReady,
   check,
   checkRules,
   checkServerLog,
   launchBrowser,
   phone,
+  screenshot,
   sessionCookie,
+  sleep,
   summary,
+  tapNow,
 } from "./lib.mjs";
 
 const browser = await launchBrowser();
 const context = await browser.newContext(phone(360));
 const page = await context.newPage();
-const shot = (name) => page.screenshot({ path: `${SHOTS}/${name}.png` });
+const shot = (name) => screenshot(page, name);
 
 // Unerwartete Fehler sammeln. Die absichtlich falsche Adresse liefert erwartet 404.
 const unexpected = [];
@@ -83,9 +90,8 @@ console.log("— Richtiges Passwort —");
 await page.getByRole("button", { name: "Anmelden" }).click();
 await page.waitForURL(`${BASE}/`, { timeout: 15_000 });
 check("Login führt in den Keller", page.url() === `${BASE}/`);
-await page.getByText("Uetikon").waitFor({ timeout: 10_000 });
-const places = (await page.locator("main li").allTextContents()).map((text) => text.trim());
-check("Lagerorte «Uetikon» und «Bern» sind angelegt", places.join(",") === "Uetikon,Bern", places.join(", "));
+await cellarReady(page, { timeout: 10_000 });
+check("Der Keller ist noch leer und sagt das", await page.getByRole("heading", { name: EMPTY_CELLAR }).isVisible());
 check("Tab «Keller» ist aktiv", (await page.locator('nav a[aria-current="page"]').textContent()).trim() === "Keller");
 await checkRules(page, "Keller");
 await shot("03-keller");
@@ -111,6 +117,11 @@ for (const [label, route, file] of [
   await page.getByRole("heading", { level: 1, name: label }).waitFor();
   if (route === "/einstellungen") await page.getByText(EMAIL).waitFor();
   check(`Tab «${label}» öffnet ${route} und ist aktiv`, (await page.locator('nav a[aria-current="page"]').textContent()).trim() === label);
+  if (route === "/einstellungen") {
+    await page.getByText("Uetikon").waitFor({ timeout: 10_000 });
+    const places = (await page.getByRole("main").getByRole("listitem").allTextContents()).map((text) => text.trim());
+    check("Lagerorte «Uetikon» und «Bern» sind angelegt", places.join(",") === "Uetikon,Bern", places.join(", "));
+  }
   await checkRules(page, label);
   await shot(file);
 }
@@ -124,7 +135,7 @@ check("Angemeldet auf /login → direkt in den Keller", page.url() === `${BASE}/
 const reopened = await browser.newContext({ ...phone(360), storageState: await context.storageState() });
 const reopenedPage = await reopened.newPage();
 await reopenedPage.goto(`${BASE}/`);
-await reopenedPage.getByText("Uetikon").waitFor();
+await cellarReady(reopenedPage);
 check("Nach Schliessen und Öffnen des Browsers weiterhin angemeldet", reopenedPage.url() === `${BASE}/`);
 await reopened.close();
 
@@ -139,7 +150,8 @@ for (const width of [320, 384, 412]) {
   const narrowPage = await narrow.newPage();
   for (const route of ["/", "/merkliste", "/glas-finder", "/einstellungen"]) {
     await narrowPage.goto(`${BASE}${route}`);
-    if (route === "/" || route === "/einstellungen") await narrowPage.getByText("Bern").waitFor();
+    if (route === "/") await cellarReady(narrowPage);
+    if (route === "/einstellungen") await narrowPage.getByText("Bern").waitFor();
     await checkRules(narrowPage, `${width} px ${route}`);
   }
   const labels = await narrowPage.locator("nav a").evaluateAll((links) =>
@@ -168,7 +180,9 @@ check("Abmelden fragt zuerst nach", await page.getByText("Wirklich abmelden?").i
 // Die Rückfrage klappt nach unten auf und rollt dann ins Bild.
 const cancelIsFree = () =>
   page.evaluate(() => {
-    const cancel = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Abbrechen");
+    const cancel = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent.trim() === "Abbrechen" && b.getClientRects().length > 0,
+    );
     const bar = document.querySelector("nav");
     return Boolean(cancel && bar) && cancel.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top;
   });
@@ -176,9 +190,18 @@ for (let tries = 0; tries < 20 && !(await cancelIsFree()); tries++) await page.w
 check("Rückfrage steht ganz über der Tab-Leiste, «Abbrechen» ist nicht verdeckt", await cancelIsFree());
 await checkRules(page, "Rückfrage beim Abmelden");
 await shot("07-abmelden-rueckfrage");
-await page.getByRole("button", { name: "Abbrechen" }).click();
+await answer(page.getByRole("button", { name: "Abbrechen" }));
 check("«Abbrechen» bricht ab", await page.getByRole("button", { name: "Abmelden", exact: true }).isVisible());
+// Ein zweiter Tipp gleich nach dem ersten (Doppeltipp) zählt nicht – auch nicht, wenn er
+// «Ja, abmelden» trifft, das an der Stelle des Knopfs aufklappen kann.
 await page.getByRole("button", { name: "Abmelden", exact: true }).click();
+await sleep(0.4);
+await tapNow(page, page.getByRole("button", { name: "Ja, abmelden" }));
+await sleep(1.2);
+check(
+  "Ein sofortiger Tipp auf «Ja, abmelden» meldet nicht ab: Die Rückfrage bleibt offen",
+  page.url() === `${BASE}/einstellungen` && (await page.getByRole("button", { name: "Ja, abmelden" }).isVisible()),
+);
 await page.getByRole("button", { name: "Ja, abmelden" }).click();
 await page.waitForURL(`${BASE}/login`, { timeout: 15_000 });
 check("Abmelden führt auf die Login-Seite", page.url() === `${BASE}/login`);

@@ -9,9 +9,9 @@ export const TABS: ReadonlyArray<{ id: TabId; href: string; label: string }> = [
   { id: "einstellungen", href: "/einstellungen", label: "Einstellungen" },
 ];
 
-/** Welcher Tab ist für diese Adresse hervorgehoben? */
+/** Welcher Tab ist für diese Adresse hervorgehoben? Die Seiten eines Weins gehören zum Keller. */
 export function activeTabId(pathname: string): TabId | null {
-  if (pathname === "/") return "keller";
+  if (pathname === "/" || pathname === "/wein" || pathname.startsWith("/wein/")) return "keller";
   const match = TABS.find(
     (tab) =>
       tab.href !== "/" &&

@@ -16,9 +16,19 @@ export function Card({
   );
 }
 
-export function PageTitle({ children }: { children: ReactNode }) {
+/**
+ * Titel einer Seite. `className` setzt den Abstand nach unten: Standard 20 px, enger,
+ * wenn direkt darunter eine Zeile steht, die zum Titel gehört.
+ */
+export function PageTitle({
+  children,
+  className = "mb-5",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <h1 className="mb-5 font-serif text-3xl font-medium text-ink">
+    <h1 className={`font-serif text-3xl font-medium text-ink ${className}`}>
       {children}
     </h1>
   );

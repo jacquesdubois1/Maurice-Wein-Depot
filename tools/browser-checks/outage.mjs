@@ -11,12 +11,13 @@ import {
   BASE,
   EMAIL,
   PASSWORD,
-  SHOTS,
+  cellarReady,
   check,
   checkRules,
   launchBrowser,
   login,
   phone,
+  screenshot,
   sessionCookie,
   sleep,
   summary,
@@ -32,7 +33,7 @@ const browser = await launchBrowser();
 const context = await browser.newContext(phone());
 const page = await context.newPage();
 await login(page);
-await page.getByText("Uetikon").waitFor();
+await cellarReady(page);
 const cookieBefore = await sessionCookie(context);
 
 console.log("— Supabase nicht erreichbar —");
@@ -55,7 +56,7 @@ try {
     (await page.locator("header").isVisible()) && (await page.locator("nav a").count()) === 4,
   );
   await checkRules(page, "Fehleranzeige");
-  await page.screenshot({ path: path.join(SHOTS, "stoerung.png") });
+  await screenshot(page, "stoerung");
   check("Sitzungs-Cookie bleibt unangetastet", (await sessionCookie(context)) === cookieBefore);
 
   const stranger = await browser.newContext(phone());
@@ -70,7 +71,7 @@ try {
     "Anmelden während der Störung: klare Meldung, Eingabe bleibt stehen",
     (await strangerPage.getByLabel("E-Mail-Adresse").inputValue()) === EMAIL,
   );
-  await strangerPage.screenshot({ path: path.join(SHOTS, "login-stoerung.png") });
+  await screenshot(strangerPage, "login-stoerung");
   await stranger.close();
 
   const api = await page.request.get(`${BASE}/api/scan`);
@@ -82,7 +83,7 @@ try {
 
 console.log("— Wieder erreichbar —");
 await page.getByRole("button", { name: "Nochmals versuchen" }).click();
-await page.getByText("Uetikon").waitFor({ timeout: 20_000 });
+await cellarReady(page, { timeout: 20_000 });
 check("«Nochmals versuchen» lädt die Seite, weiterhin angemeldet", page.url() === `${BASE}/`);
 
 console.log("— Handy ohne Netz —");

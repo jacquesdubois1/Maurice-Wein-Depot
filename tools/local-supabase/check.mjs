@@ -123,8 +123,8 @@ try {
     check("Pro Wein und Ort nur eine Bestandszeile", twice.error?.code === "23505", describe(twice.error));
     const negative = await a.client.from("stock").update({ bottle_count: -1 }).eq("wine_id", wineId).eq("location_id", aLocations[0].id);
     check("Bestand kann nicht negativ werden", negative.error?.code === "23514", describe(negative.error));
-    const { data: bLocations } = await b.client.from("locations").select("id");
-    const foreignWine = await b.client.from("stock").insert({ wine_id: wineId, location_id: bLocations[0].id, bottle_count: 1 });
+    const { data: ownPlaces } = await b.client.from("locations").select("id");
+    const foreignWine = await b.client.from("stock").insert({ wine_id: wineId, location_id: ownPlaces[0].id, bottle_count: 1 });
     check("B kann keinen Bestand für einen Wein von A anlegen", foreignWine.error?.code === "23503", describe(foreignWine.error));
     const occupied = await a.client.from("locations").delete().eq("id", aLocations[0].id);
     check("Lagerort mit Bestand lässt sich nicht löschen", occupied.error?.code === "23503", describe(occupied.error));
@@ -142,6 +142,203 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 20));
     const updated = await a.client.from("wines").update({ notes: "geändert" }).eq("id", wineId).select().single();
     check("updated_at wird beim Ändern gesetzt", updated.data?.updated_at > before, describe(updated.error));
+  }
+
+  console.log("Wein samt Bestand anlegen und ändern (Funktionen)");
+  const { data: bLocations } = await b.client.from("locations").select("id").order("sort_order");
+  const countWines = async (name) =>
+    (await admin.from("wines").select("*", { count: "exact", head: true }).eq("name", name)).count;
+  const stockOf = async (id) => {
+    const { data } = await a.client.from("stock").select("location_id, bottle_count, location_detail").eq("wine_id", id);
+    return Object.fromEntries((data ?? []).map((row) => [row.location_id, row]));
+  };
+  let cellarWineId;
+  {
+    const made = await a.client.rpc("create_wine", {
+      p_wine: wine({
+        name: "Funktion Anlegen",
+        producer: "Weingut Test",
+        vintage: 2020,
+        grapes: ["Merlot", "Cabernet Franc"],
+        purchase_price: 24.5,
+        info_food: ["Risotto"],
+        info_source: "ki",
+        // Beides darf nicht wirken: Der Wein gehört immer dem Aufrufer.
+        id: "00000000-0000-4000-8000-000000000001",
+        user_id: b.id,
+      }),
+      p_stock: [
+        { location_id: aLocations[0].id, bottle_count: 6, location_detail: "  Regal 2  " },
+        { location_id: aLocations[1].id, bottle_count: 0 },
+      ],
+    });
+    cellarWineId = made.data;
+    const row = await a.client.from("wines").select("*").eq("id", cellarWineId ?? "").maybeSingle();
+    const stock = cellarWineId ? await stockOf(cellarWineId) : {};
+    check(
+      "create_wine legt Wein und Bestand zusammen an",
+      typeof cellarWineId === "string" &&
+        row.data?.user_id === a.id &&
+        cellarWineId !== "00000000-0000-4000-8000-000000000001" &&
+        row.data.grapes.join("|") === "Merlot|Cabernet Franc" &&
+        Number(row.data.purchase_price) === 24.5 &&
+        row.data.info_food.join() === "Risotto" &&
+        stock[aLocations[0].id]?.bottle_count === 6 &&
+        stock[aLocations[0].id]?.location_detail === "Regal 2" &&
+        stock[aLocations[1].id]?.bottle_count === 0,
+      describe(made.error ?? row.error),
+    );
+
+    const badPlace = await a.client.rpc("create_wine", {
+      p_wine: wine({ name: "Funktion Halb" }),
+      p_stock: [{ location_id: "00000000-0000-4000-8000-000000000002", bottle_count: 1 }],
+    });
+    check(
+      "create_wine mit unbekanntem Lagerort: Fehler, und es bleibt kein halber Wein zurück",
+      badPlace.error?.code === "23503" && (await countWines("Funktion Halb")) === 0,
+      describe(badPlace.error),
+    );
+    const foreignPlace = await a.client.rpc("create_wine", {
+      p_wine: wine({ name: "Funktion Fremd" }),
+      p_stock: [{ location_id: bLocations[0].id, bottle_count: 1 }],
+    });
+    check(
+      "create_wine mit dem Lagerort eines anderen Kontos wird abgelehnt",
+      foreignPlace.error?.code === "23503" && (await countWines("Funktion Fremd")) === 0,
+      describe(foreignPlace.error),
+    );
+    const twice = await a.client.rpc("create_wine", {
+      p_wine: wine({ name: "Funktion Doppelt" }),
+      p_stock: [
+        { location_id: aLocations[0].id, bottle_count: 1 },
+        { location_id: aLocations[0].id, bottle_count: 2 },
+      ],
+    });
+    check(
+      "create_wine mit zweimal demselben Lagerort wird abgelehnt",
+      twice.error?.code === "23505" && (await countWines("Funktion Doppelt")) === 0,
+      describe(twice.error),
+    );
+    const noColor = await a.client.rpc("create_wine", {
+      p_wine: { name: "Funktion Farblos", glass: "riesling", glass_source: "standard" },
+      p_stock: [],
+    });
+    check("create_wine ohne Farbe wird abgelehnt", noColor.error?.code === "23502", describe(noColor.error));
+  }
+  {
+    await a.client.from("wines").update({ label_photo_path: `${a.id}/foto.jpg`, info_description: "Bleibt stehen" }).eq("id", cellarWineId);
+    const changed = await a.client.rpc("update_wine", {
+      p_wine_id: cellarWineId,
+      p_wine: wine({ name: "Funktion Geändert", color: "weiss", glass: "riesling", glass_source: "manuell", grapes: ["Riesling"] }),
+      p_stock: [
+        // Anzahl nicht anfassen, nur den Vermerk ändern
+        { location_id: aLocations[0].id, bottle_count: null, location_detail: "Regal 3" },
+        { location_id: aLocations[1].id, bottle_count: 2, location_detail: "" },
+      ],
+    });
+    const row = await a.client.from("wines").select("*").eq("id", cellarWineId).single();
+    const stock = await stockOf(cellarWineId);
+    check(
+      "update_wine ändert Angaben und Bestand; Foto und Wein-Info bleiben",
+      changed.data === true &&
+        row.data?.name === "Funktion Geändert" &&
+        row.data.color === "weiss" &&
+        row.data.producer === null &&
+        row.data.glass_source === "manuell" &&
+        row.data.label_photo_path === `${a.id}/foto.jpg` &&
+        row.data.info_description === "Bleibt stehen" &&
+        stock[aLocations[0].id]?.bottle_count === 6 &&
+        stock[aLocations[0].id]?.location_detail === "Regal 3" &&
+        stock[aLocations[1].id]?.bottle_count === 2 &&
+        stock[aLocations[1].id]?.location_detail === null,
+      describe(changed.error ?? row.error),
+    );
+    const foreign = await b.client.rpc("update_wine", {
+      p_wine_id: cellarWineId,
+      p_wine: wine({ name: "Gekapert" }),
+      p_stock: [],
+    });
+    const still = await a.client.from("wines").select("name").eq("id", cellarWineId).single();
+    check(
+      "update_wine: B kann den Wein von A nicht ändern",
+      foreign.data === false && still.data?.name === "Funktion Geändert",
+      describe(foreign.error),
+    );
+  }
+
+  console.log("Bestand ändern und verschieben (Funktionen)");
+  {
+    const [first, second] = [aLocations[0].id, aLocations[1].id];
+    const minus = await a.client.rpc("adjust_stock", { p_wine_id: cellarWineId, p_location_id: first, p_delta: -1 });
+    const plus = await a.client.rpc("adjust_stock", { p_wine_id: cellarWineId, p_location_id: first, p_delta: 2 });
+    check("adjust_stock zählt herunter und herauf und meldet die neue Anzahl", minus.data === 5 && plus.data === 7, describe(minus.error ?? plus.error));
+
+    const tooMany = await a.client.rpc("adjust_stock", { p_wine_id: cellarWineId, p_location_id: second, p_delta: -3 });
+    check(
+      "adjust_stock unter null: nichts ändert sich, Antwort ist leer",
+      tooMany.data === null && !tooMany.error && (await stockOf(cellarWineId))[second].bottle_count === 2,
+      describe(tooMany.error),
+    );
+    const zero = await a.client.rpc("adjust_stock", { p_wine_id: cellarWineId, p_location_id: first, p_delta: 0 });
+    check("adjust_stock mit 0 wird abgelehnt", zero.error?.code === "22023", describe(zero.error));
+
+    // Sieben Flaschen, zehn Entnahmen gleichzeitig: genau sieben dürfen gelingen.
+    const taps = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        a.client.rpc("adjust_stock", { p_wine_id: cellarWineId, p_location_id: first, p_delta: -1 }),
+      ),
+    );
+    const worked = taps.filter((tap) => typeof tap.data === "number").length;
+    check(
+      "adjust_stock: gleichzeitiges Entnehmen verliert keine Buchung",
+      worked === 7 && taps.every((tap) => !tap.error) && (await stockOf(cellarWineId))[first].bottle_count === 0,
+      `${worked} von 10 gelungen`,
+    );
+
+    const fresh = await a.client.rpc("create_wine", { p_wine: wine({ name: "Funktion Ohne Bestand" }), p_stock: [] });
+    const firstBottle = await a.client.rpc("adjust_stock", { p_wine_id: fresh.data, p_location_id: second, p_delta: 3 });
+    const nothingThere = await a.client.rpc("adjust_stock", { p_wine_id: fresh.data, p_location_id: first, p_delta: -1 });
+    check(
+      "adjust_stock legt die Bestandszeile an, wenn der Wein an dem Ort noch nie lag",
+      firstBottle.data === 3 && nothingThere.data === null && !nothingThere.error,
+      describe(firstBottle.error ?? nothingThere.error),
+    );
+
+    const theft = await b.client.rpc("adjust_stock", { p_wine_id: cellarWineId, p_location_id: second, p_delta: -1 });
+    const gift = await b.client.rpc("adjust_stock", { p_wine_id: cellarWineId, p_location_id: bLocations[0].id, p_delta: 1 });
+    check(
+      "adjust_stock: B kann den Bestand von A weder senken noch erhöhen",
+      theft.data === null && gift.error?.code === "23503" && (await stockOf(cellarWineId))[second].bottle_count === 2,
+      describe(theft.error ?? gift.error),
+    );
+
+    const moved = await a.client.rpc("move_stock", { p_wine_id: cellarWineId, p_from: second, p_to: first, p_count: 2 });
+    let stock = await stockOf(cellarWineId);
+    check(
+      "move_stock verschiebt Flaschen von einem Ort zum anderen",
+      moved.data === true && stock[first].bottle_count === 2 && stock[second].bottle_count === 0,
+      describe(moved.error),
+    );
+    const short = await a.client.rpc("move_stock", { p_wine_id: cellarWineId, p_from: second, p_to: first, p_count: 1 });
+    check("move_stock ohne genug Flaschen: nichts ändert sich", short.data === false && !short.error, describe(short.error));
+    const same = await a.client.rpc("move_stock", { p_wine_id: cellarWineId, p_from: first, p_to: first, p_count: 1 });
+    check("move_stock an denselben Ort wird abgelehnt", same.error?.code === "22023", describe(same.error));
+    const nowhere = await a.client.rpc("move_stock", {
+      p_wine_id: cellarWineId,
+      p_from: first,
+      p_to: "00000000-0000-4000-8000-000000000003",
+      p_count: 1,
+    });
+    stock = await stockOf(cellarWineId);
+    check(
+      "move_stock an einen unbekannten Ort: Fehler, und am Ausgangsort fehlt nichts",
+      nowhere.error?.code === "23503" && stock[first].bottle_count === 2,
+      describe(nowhere.error),
+    );
+
+    const removed = await a.client.from("wines").delete().eq("id", fresh.data).select("id");
+    const orphans = await admin.from("stock").select("*", { count: "exact", head: true }).eq("wine_id", fresh.data);
+    check("Wein löschen nimmt seinen Bestand mit", removed.data?.length === 1 && orphans.count === 0, describe(removed.error));
   }
 
   console.log("Merkliste und Glas-Regeln");
@@ -164,6 +361,19 @@ try {
       sweet.data?.sweet === true && sweetAgain.error?.code === "23505",
       describe(sweet.error ?? sweetAgain.error),
     );
+    // So speichert die App «Für alle … merken» (app/(app)/wein/actions.ts): Wer dieselbe
+    // Regel noch einmal merkt, ersetzt das Glas, statt eine zweite Zeile anzulegen.
+    const sameKey = "user_id,key_type,key,color,sparkling,sweet";
+    const changed = await a.client.from("glass_rules").upsert({ ...rule, glass: "chardonnay" }, { onConflict: sameKey });
+    const rows = await a.client
+      .from("glass_rules")
+      .select("glass")
+      .match({ key_type: rule.key_type, key: rule.key, color: rule.color, sparkling: false, sweet: false });
+    check(
+      "Dieselbe Regel noch einmal merken ersetzt das Glas (keine zweite Zeile)",
+      !changed.error && rows.data?.length === 1 && rows.data[0].glass === "chardonnay",
+      describe(changed.error ?? rows.error),
+    );
   }
 
   console.log("Hilfstabellen");
@@ -185,6 +395,16 @@ try {
     }
     const rpc = await anon.rpc("ensure_default_locations");
     check("ensure_default_locations: kein Zugriff", rpc.error?.code === "42501", describe(rpc.error));
+    const nobody = "00000000-0000-4000-8000-000000000004";
+    for (const [name, args] of [
+      ["create_wine", { p_wine: wine(), p_stock: [] }],
+      ["update_wine", { p_wine_id: nobody, p_wine: wine(), p_stock: [] }],
+      ["adjust_stock", { p_wine_id: nobody, p_location_id: nobody, p_delta: 1 }],
+      ["move_stock", { p_wine_id: nobody, p_from: nobody, p_to: cellarWineId, p_count: 1 }],
+    ]) {
+      const call = await anon.rpc(name, args);
+      check(`${name}: kein Zugriff`, call.error?.code === "42501", describe(call.error));
+    }
     const ping = await anon.rpc("keepalive_ping");
     check("keepalive_ping funktioniert ohne Login", !ping.error && !Number.isNaN(Date.parse(ping.data)), describe(ping.error));
   }
