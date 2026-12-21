@@ -1,0 +1,101 @@
+// Eigene, schlichte Linien-Symbole. Bewusst ohne Icon-Bibliothek.
+// Ein Mass für alle: 24 × 24 px (size-6), Strich 1.75, Farbe des Textes daneben.
+// Symbole stehen nie allein: Daneben steht immer ein Wort.
+
+import type { SVGProps } from "react";
+
+type IconProps = Omit<SVGProps<SVGSVGElement>, "children">;
+
+function Icon({ children, ...props }: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      {...props}
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** Weinflasche – Keller */
+export function BottleIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M10.25 2h3.5v5.6c0 1.9 3 2.5 3 5.9V20a1.5 1.5 0 0 1-1.5 1.5h-6.5a1.5 1.5 0 0 1-1.5-1.5v-6.5c0-3.4 3-4 3-5.9z" />
+      <path d="M10.25 5.2h3.5" />
+      <path d="M7.25 15h9.5" />
+    </Icon>
+  );
+}
+
+/** Lesezeichen – Merkliste */
+export function BookmarkIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4.3L6 21V4a1 1 0 0 1 1-1z" />
+    </Icon>
+  );
+}
+
+/** Weinglas – Glas-Finder */
+export function GlassIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7.6 2.5h8.8c.7 2.6 1.1 4.6 1.1 6.3a5.5 5.5 0 0 1-11 0c0-1.7.4-3.7 1.1-6.3z" />
+      <path d="M6.6 8.5h10.8" />
+      <path d="M12 14.3v7.2" />
+      <path d="M8 21.5h8" />
+    </Icon>
+  );
+}
+
+/** Zahnrad – Einstellungen */
+export function GearIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M10.34 5.1L10.61 2.7L13.39 2.7L13.66 5.1A7.1 7.1 0 0 1 15.71 5.95L17.59 4.44L19.56 6.41L18.05 8.29A7.1 7.1 0 0 1 18.9 10.34L21.3 10.61L21.3 13.39L18.9 13.66A7.1 7.1 0 0 1 18.05 15.71L19.56 17.59L17.59 19.56L15.71 18.05A7.1 7.1 0 0 1 13.66 18.9L13.39 21.3L10.61 21.3L10.34 18.9A7.1 7.1 0 0 1 8.29 18.05L6.41 19.56L4.44 17.59L5.95 15.71A7.1 7.1 0 0 1 5.1 13.66L2.7 13.39L2.7 10.61L5.1 10.34A7.1 7.1 0 0 1 5.95 8.29L4.44 6.41L6.41 4.44L8.29 5.95A7.1 7.1 0 0 1 10.34 5.1Z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </Icon>
+  );
+}
+
+/** Ausrufezeichen im Kreis – Fehler */
+export function AlertIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M12 7v6" />
+      <path d="M12 16.9v.1" />
+    </Icon>
+  );
+}
+
+/** «i» im Kreis – Hinweis */
+export function InfoIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M12 11v6" />
+      <path d="M12 7v.1" />
+    </Icon>
+  );
+}
+
+/** Drehender Kreis – «bitte warten» */
+export function SpinnerIcon({ className = "", ...props }: IconProps) {
+  return (
+    <Icon className={`animate-spin ${className}`} {...props}>
+      <circle cx="12" cy="12" r="9" opacity="0.3" />
+      <path d="M21 12a9 9 0 0 0-9-9" />
+    </Icon>
+  );
+}

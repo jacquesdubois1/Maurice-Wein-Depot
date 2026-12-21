@@ -1,0 +1,234 @@
+// Gemeinsame Helfer für die Prüfläufe im Handy-Browser.
+import { mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+
+export const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+export const EMAIL = process.env.TEST_EMAIL ?? "test@example.com";
+export const PASSWORD = process.env.TEST_PASSWORD ?? "nur-lokal-zum-testen";
+export const SHOTS =
+  process.env.SHOTS_DIR ?? path.join(os.tmpdir(), "maurice-wein-depot-screenshots");
+mkdirSync(SHOTS, { recursive: true });
+
+/** Samsung-Handy im Hochformat, deutsche Schweiz. */
+export const phone = (width = 360) => ({
+  viewport: { width, height: 760 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  locale: "de-CH",
+});
+
+// Playwright ist bewusst keine Abhängigkeit des Projekts (siehe README.md hier).
+// Gesucht wird dort, wo Node es findet: global installiert oder über NODE_PATH.
+let playwrightModule;
+async function playwright() {
+  if (!playwrightModule) {
+    try {
+      const resolved = createRequire(import.meta.url).resolve("playwright");
+      const loaded = await import(resolved);
+      playwrightModule = loaded.default ?? loaded;
+    } catch {
+      console.error(
+        "Playwright wurde nicht gefunden. Siehe tools/browser-checks/README.md.",
+      );
+      process.exit(2);
+    }
+  }
+  return playwrightModule;
+}
+
+export async function launchBrowser(options = {}) {
+  return (await playwright()).chromium.launch(options);
+}
+
+/**
+ * Geräteprofil aus Playwright (Bildschirmgrösse, Pixeldichte, Touch, Kennung des Browsers),
+ * z. B. "Galaxy S24" oder "Galaxy S24 landscape". Sprache: Deutsch (Schweiz).
+ */
+export async function deviceProfile(name) {
+  const profile = (await playwright()).devices[name];
+  if (!profile) throw new Error(`Playwright kennt das Gerät «${name}» nicht.`);
+  return { ...profile, locale: "de-CH" };
+}
+
+const results = [];
+
+export function check(name, ok, detail = "") {
+  results.push({ name, ok });
+  console.log(`${ok ? "  ok  " : "FEHLER"}  ${name}${detail ? `  – ${detail}` : ""}`);
+}
+
+export function summary() {
+  const failed = results.filter((result) => !result.ok);
+  console.log(
+    `\n${results.length - failed.length} von ${results.length} Prüfungen bestanden.`,
+  );
+  if (failed.length > 0) process.exitCode = 1;
+}
+
+/** «#d5111d» oder «#fff» so geschrieben, wie der Browser Farben meldet: «rgb(213, 17, 29)». */
+function rgb(hex) {
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(hex);
+  const long = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  const parts = short ? short.slice(1).map((digit) => digit + digit) : long?.slice(1);
+  return parts ? `rgb(${parts.map((part) => parseInt(part, 16)).join(", ")})` : null;
+}
+
+/**
+ * Farben der App, gelesen aus der geladenen Seite (Quelle: app/globals.css) – die Prüfungen
+ * kennen also keine eigenen Farbwerte. Was sich nicht lesen lässt, ist null.
+ */
+export async function themeColors(page) {
+  const raw = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const read = (name) => root.getPropertyValue(name).trim();
+    return {
+      brand: read("--color-brand"),
+      brandStrong: read("--color-brand-strong"),
+      surface: read("--color-surface"),
+    };
+  });
+  return Object.fromEntries(Object.entries(raw).map(([name, value]) => [name, rgb(value)]));
+}
+
+/**
+ * Vorgaben aus SPEC §9: Schrift mindestens 18 px, Antippbares mindestens 48 px hoch,
+ * kein Querscrollen. Dazu zwei Regeln der Gestaltung (CLAUDE.md): keine Schrift fetter
+ * als 500, und das Rot der Marke steht nur im Rahmen, nie im Inhalt (<main>) – auch
+ * nicht in einer Zeichnung.
+ * Gibt die Verstösse als Liste zurück.
+ */
+export async function audit(page) {
+  const { brand, brandStrong } = await themeColors(page);
+  return page.evaluate(({ brand, brandStrong }) => {
+    const problems = [];
+    const visible = (el) => {
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        style.visibility !== "hidden" &&
+        style.display !== "none"
+      );
+    };
+
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const text = node.textContent.trim();
+      const el = node.parentElement;
+      if (!text || !el || !visible(el)) continue;
+      if (el.closest("script, style, noscript, next-route-announcer, nextjs-portal")) continue;
+      const style = getComputedStyle(el);
+      const size = parseFloat(style.fontSize);
+      if (size < 18) problems.push(`Schrift ${size}px: «${text.slice(0, 40)}»`);
+      const weight = Number(style.fontWeight);
+      if (weight > 500) problems.push(`Schrift zu fett (${weight}): «${text.slice(0, 40)}»`);
+    }
+
+    const tappable = "a[href], button, input, select, textarea, [role='button']";
+    for (const el of document.querySelectorAll(tappable)) {
+      if (!visible(el) || el.closest("nextjs-portal")) continue;
+      let rect = el.getBoundingClientRect();
+      // Bei Kästchen zählt die ganze beschriftete Zeile als Ziel.
+      if (el.matches("input[type=checkbox], input[type=radio]")) {
+        const label = el.closest("label");
+        if (label) rect = label.getBoundingClientRect();
+      }
+      if (rect.height < 47.5) {
+        const what = (el.textContent || el.getAttribute("aria-label") || el.getAttribute("name") || "")
+          .trim()
+          .slice(0, 30);
+        problems.push(`nur ${rect.height.toFixed(1)}px hoch: <${el.tagName.toLowerCase()}> «${what}»`);
+      }
+    }
+
+    const doc = document.documentElement;
+    if (doc.scrollWidth > window.innerWidth) {
+      problems.push(`breiter als der Bildschirm: ${doc.scrollWidth} > ${window.innerWidth}`);
+    }
+
+    if (!brand || !brandStrong) {
+      problems.push("Farben der Marke nicht lesbar (--color-brand, --color-brand-strong)");
+    } else {
+      const red = new Set([brand, brandStrong]);
+      for (const el of document.querySelectorAll("main, main *")) {
+        if (!visible(el)) continue;
+        const style = getComputedStyle(el);
+        const found = [
+          style.color,
+          style.backgroundColor,
+          style.borderTopColor,
+          style.borderRightColor,
+          style.borderBottomColor,
+          style.borderLeftColor,
+          // Zeichnungen: Fläche und Strich
+          style.fill,
+          style.stroke,
+        ].some((color) => red.has(color));
+        if (found) {
+          const what = el.textContent.trim().slice(0, 30);
+          problems.push(`Rot der Marke im Inhalt: <${el.tagName.toLowerCase()}> «${what}»`);
+        }
+      }
+    }
+    return problems;
+  }, { brand, brandStrong });
+}
+
+/** Prüft die Vorgaben und meldet das Ergebnis unter dem angegebenen Namen. */
+export async function checkRules(page, name) {
+  const problems = await audit(page);
+  check(
+    `${name}: Schrift ≥ 18 px und höchstens 500 fett, Antippbares ≥ 48 px, kein Querscrollen, kein Rot im Inhalt`,
+    problems.length === 0,
+    problems.join(" | "),
+  );
+}
+
+export async function login(page) {
+  await page.goto(`${BASE}/login`);
+  await page.getByLabel("E-Mail-Adresse").fill(EMAIL);
+  await page.getByLabel("Passwort", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await page.waitForURL(`${BASE}/`);
+}
+
+export async function sessionCookie(context) {
+  const cookies = (await context.cookies()).filter((cookie) => cookie.name.startsWith("sb-"));
+  return cookies
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((cookie) => cookie.value)
+    .join("");
+}
+
+export const sleep = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+
+/** Zeilen einer Server-Ausgabe, die nach Fehler oder Warnung aussehen. */
+export function serverComplaints(output) {
+  // «next dev» protokolliert jede Anfrage und jede Server Action samt Argumenten
+  // (z. B. {"error":null}) – das sind keine Meldungen.
+  const requestLine = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) |^[└├│]/;
+  return output
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => !requestLine.test(line) && /error|⨯|⚠|warn/i.test(line));
+}
+
+/**
+ * Manche Fehler stehen nur in der Ausgabe des Servers (z. B. beim Vorab-Rendern), die Seite
+ * funktioniert trotzdem. Mit SERVER_LOG=<Datei mit der Ausgabe von «next start»> wird auch
+ * das geprüft.
+ */
+export function checkServerLog() {
+  const file = process.env.SERVER_LOG;
+  if (!file) {
+    console.log("  (Server-Log nicht geprüft – SERVER_LOG ist nicht gesetzt)");
+    return;
+  }
+  const complaints = serverComplaints(readFileSync(file, "utf8"));
+  check("Server-Log ohne Fehler und Warnungen", complaints.length === 0, complaints.slice(0, 3).join(" | "));
+}

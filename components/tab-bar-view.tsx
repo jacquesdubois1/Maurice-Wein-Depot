@@ -1,0 +1,58 @@
+import Link from "next/link";
+import type { ComponentType, SVGProps } from "react";
+
+import {
+  BookmarkIcon,
+  BottleIcon,
+  GearIcon,
+  GlassIcon,
+} from "@/components/icons";
+import { TABS, type TabId } from "@/lib/navigation";
+
+const ICONS: Record<TabId, ComponentType<SVGProps<SVGSVGElement>>> = {
+  keller: BottleIcon,
+  merkliste: BookmarkIcon,
+  "glas-finder": GlassIcon,
+  einstellungen: GearIcon,
+};
+
+/**
+ * Helle Tab-Leiste am unteren Rand. Der aktive Tab steht in Rot auf einer
+ * kleinen Stufe, die anderen in der Farbe des Nebentexts.
+ * Die Beschriftung bleibt 18 px gross; damit alle vier Wörter auf ein schmales
+ * Handy passen, läuft sie in der schmalen Schnittbreite der Schrift.
+ */
+export function TabBarView({ activeId }: { activeId: TabId | null }) {
+  return (
+    <nav
+      aria-label="Hauptbereiche"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] select-none"
+    >
+      <ul className="mx-auto flex max-w-xl items-stretch gap-1 px-safe-1 py-2 short:py-1">
+        {TABS.map((tab) => {
+          const Icon = ICONS[tab.id];
+          const active = tab.id === activeId;
+          return (
+            <li key={tab.id} className="flex min-w-0 flex-auto">
+              <Link
+                href={tab.href}
+                aria-current={active ? "page" : undefined}
+                // Querformat (short:): Symbol und Wort nebeneinander, die Leiste wird flacher.
+                className={`flex min-h-14 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 leading-5 font-medium [font-stretch:75%] transition-colors short:min-h-12 short:flex-row short:gap-2 ${
+                  active
+                    ? "bg-raised text-brand-strong"
+                    : "text-ink-muted active:bg-raised"
+                }`}
+              >
+                <Icon className="size-6 shrink-0" />
+                <span className="max-w-full text-center hyphens-auto [overflow-wrap:anywhere]">
+                  {tab.label}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

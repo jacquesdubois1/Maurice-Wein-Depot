@@ -1,0 +1,384 @@
+# Maurice Wein-Depot – Arbeitsregeln
+
+Mobile Web-App (PWA) für einen einzelnen, nicht technikaffinen Nutzer (Samsung, Android, Chrome):
+**Keller** (Etikett fotografieren → KI liest → prüfen → speichern), **Glas-Empfehlung** (welches der
+sechs Riedel-Performance-Gläser passt) und **Merkliste** (unterwegs entdeckte Weine).
+
+Massgebend ist **`docs/SPEC.md`** – vor jeder Phase den betreffenden Abschnitt lesen. Diese Datei
+fasst die Konventionen zusammen und hält fest, was beim Bauen geprüft und entschieden wurde.
+
+@AGENTS.md
+
+## Vorgehen
+
+- In Phasen bauen (Tabelle unten). **Nach jeder Phase anhalten, zeigen, was läuft, und auf das OK warten.**
+- Nach jeder Phase muss `npm run check` durchlaufen (Typecheck, Lint, Tests, Build).
+- **Vor dem Bauen aktuelle Doku prüfen, nichts aus dem Gedächtnis annehmen.** Next.js: Doku liegt in
+  `node_modules/next/dist/docs/`. Supabase und Gemini: aktuelle Online-Doku bzw. das installierte Paket.
+- Keine weiteren Dienste oder grossen Bibliotheken ohne Rückfrage. Bisher bewusst ohne Icon-, Formular-,
+  Validierungs- oder UI-Bibliothek.
+- Committen und pushen nur auf ausdrücklichen Wunsch. Das Repository des Auftraggebers ist
+  `github.com/jacquesdubois1/Maurice-Wein-Depot` (Branch `main`; daraus soll Vercel bauen).
+
+| Phase | Inhalt | Fertig, wenn | Stand |
+|---|---|---|---|
+| 1 | Projekt, `supabase/schema.sql` (Tabellen, RLS, Bucket), Auth, Standard-Lagerorte | Login funktioniert, Uetikon und Bern existieren | abgenommen |
+| 2 | Glas-Logik in `lib/glasses.ts` mit allen Pflicht-Tests | Tests grün, ohne UI | gebaut, wartet auf OK |
+| 3 | Keller: Erfassen von Hand, Liste, Detail, Bestand pro Ort, Verschieben, Rückgängig | Ein Wein lässt sich komplett verwalten | offen |
+| 4 | Etikett-Scan mit Wein-Info, Trinkreife-Badge und -Filter, Duplikat-Prüfung, KI-Fallback fürs Glas, Tageslimit | Etikett-Foto füllt Formular und Wein-Info | offen |
+| 5 | Merkliste, Kauf-Links, «in den Keller» | Kompletter Ablauf Restaurant → Keller | offen |
+| 6 | Glas-Finder, Einstellungen, CSV-Export, PWA, Keep-alive-Cron | App auf dem Handy installierbar | offen |
+| 7 | `README.md` | Deploy allein möglich | offen |
+
+Dazu gehört ein Seed-Skript mit etwa zehn Beispielweinen (ab Phase 3 sinnvoll).
+
+### Nicht im Umfang – nicht bauen
+
+Konsum-Historie und Statistiken · automatische Preis- oder Shop-Abfragen, Scraping · Bewertungen, Punkte
+oder Preise von der KI · mehrere Benutzer, Teilen, Rollen · Offline-Erfassung mit Synchronisation ·
+native Android-App.
+
+## Befehle
+
+```bash
+npm run dev          # Entwicklungsserver
+npm run check        # typecheck + lint + test + build (muss nach jeder Phase grün sein)
+npm run typecheck    # next typegen && tsc --noEmit
+npm run lint
+npm run test         # Vitest
+npm run build
+```
+
+Lokale Datenbank und Auth ohne Docker (Linux mit Root, z. B. Cloud-Container) – Details in
+`tools/local-supabase/README.md`:
+
+```bash
+tools/local-supabase/start.sh                 # Postgres + Supabase Auth + PostgREST, spielt schema.sql ein
+tools/local-supabase/create-user.sh <e-mail> <passwort>
+node tools/local-supabase/check.mjs           # 40 Prüfungen: RLS, Rechte, Standard-Lagerorte
+tools/local-supabase/gen-types.sh             # lib/supabase/database.types.ts neu erzeugen
+node tools/browser-checks/phase1.mjs          # Ablauf im Handy-Browser (braucht Playwright, siehe README dort)
+node tools/browser-checks/phones.mjs          # Samsung-Profile hoch und quer, Fingertipps, Dunkelmodus, Tempo
+node tools/browser-checks/dev.mjs             # startet selbst «next dev» und prüft, dass niemand etwas meldet
+```
+
+Weitere Prüfläufe (Störung bei Supabase, Dauer-Anmeldung auf zwei Geräten) und die Variable `SERVER_LOG`
+stehen in `tools/browser-checks/README.md`. Vor dem Abschluss einer Phase alle laufen lassen.
+
+## Smartphone zuerst – gilt für jeden Bildschirm
+
+Vorgabe des Auftraggebers (16.12.2026, nach Phase 1): «Smartphone Web App! Also angepasst für und
+optimiert für das Smartphone.» Die App ist **keine Website mit Handy-Ansicht**, sondern wird für das
+Handy gebaut und dort geprüft.
+
+- **Zielgerät:** Samsung-Handy mit Chrome, Hochformat, 320–480 px breit, bedient mit dem Daumen.
+  Es gibt keine eigene Ansicht für grosse Bildschirme: Dort bleibt es dieselbe schmale Spalte (`max-w-xl`).
+- **Daumen:** Navigation und Hauptaktion unten bzw. in Reichweite, nie nur oben in der Ecke. Keine
+  Wisch-Gesten, kein Hover, kein Rechtsklick, kein langes Drücken.
+- **Platz:** Im Hochformat bleiben mindestens drei Viertel der Höhe für den Inhalt. Im Querformat
+  (`short:`-Variante in `app/globals.css`) rollt die Kopfzeile weg und die Tab-Leiste wird flach.
+- **Ränder:** `px-safe-*` und `env(safe-area-inset-*)` statt fester Ränder an den Bildschirmkanten
+  (Kamera-Aussparung, Gestenbalken). Volle Höhe mit `min-h-dvh`, nie `100vh`/`min-h-screen`.
+- **Bildschirmtastatur:** Jedes Feld bekommt den passenden `type`/`inputMode` (Zahlen: `numeric`
+  bzw. `decimal`), `autoComplete`, und wo nötig `autoCapitalize`/`autoCorrect`. Feste Elemente dürfen
+  ein Feld beim Tippen nicht verdecken (`scroll-padding` in `globals.css`).
+- **Tippen:** `touch-action: manipulation` ist global gesetzt (zweimal schnell «+» zoomt nicht).
+  Zoomen mit zwei Fingern nie sperren. Jedes Antippbare zeigt den Druck über `active:`.
+- **Dunkelmodus:** `color-scheme: only light` (Meta-Angabe und CSS) nicht entfernen. Mit blossem
+  `light` dunkelt Chrome die App ab, wenn das Handy im Dunkelmodus ist – nachgemessen in `phones.mjs`.
+- **Leicht:** Gemessen in Phase 1: erster Aufruf rund 300 kB, jeder weitere Start unter 30 kB, erstes
+  Bild im langsamen Mobilfunknetz nach 0.7 s. Obergrenzen stehen in `phones.mjs`. Fotos immer über
+  `next/image` und vor dem Hochladen verkleinern (SPEC §6).
+- **Prüfen:** `node tools/browser-checks/phones.mjs` – Samsung-Profile hoch und quer mit Fingertipps.
+  Neue Bildschirme dort aufnehmen.
+- Kommt mit Phase 6 (PWA): Symbol auf dem Startbildschirm, Start ohne Browser-Leiste
+  (`display: standalone`), Hochformat fest (`orientation: portrait`), Hinweis «Keine Verbindung».
+
+## Bedienung (SPEC §9) – gilt für jeden Bildschirm
+
+- **Komplett Deutsch, Schweizer Schreibweise («ss» statt Eszett), Du-Form.** Anführungszeichen «so».
+  Preise in CHF.
+- **Schrift mindestens 18 px.** `text-base` (18 px) ist die kleinste Grösse; `text-xs`/`text-sm` gibt es
+  absichtlich nicht (siehe `app/globals.css`). Keine festen Pixelgrössen unter 18 px.
+- **Alles Antippbare mindestens 48 px hoch** (`min-h-12`). Knöpfe über `components/ui/button.tsx` (56 px).
+- **Hoher Kontrast.** Nur die Farben aus `app/globals.css` verwenden; die Kontrastwerte stehen dort.
+  Neue Farbpaare erst nachrechnen (Text ≥ 4.5:1, besser ≥ 7:1).
+- **Ein Hauptknopf pro Bildschirm** (`variant="primary"`, Tinte). Alles andere `secondary`,
+  Löschen/Abmelden `danger` und immer mit Rückfrage.
+- **Keine versteckten Gesten, nichts nur per Hover.** Symbole nie ohne Wort daneben.
+- **Ladezustände sichtbar** (`components/ui/loading.tsx`), **Fehler in normaler Sprache** ohne Fachbegriffe
+  (`components/ui/notice.tsx`, `components/error-view.tsx`). Eingaben nach einem Fehler nie verwerfen.
+- Tabs laut SPEC §8: Keller, Merkliste, Glas-Finder, Einstellungen (`lib/navigation.ts`).
+- Geprüft wird mit `tools/browser-checks/` bei 320 bis 480 px Breite, hoch und quer.
+
+## Gestaltung – gilt für jeden Bildschirm
+
+Am 18.12.2026 nach dem Skill «unslop» überarbeitet (vom Auftraggeber geliefert; unslop by Damir
+Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Oberflächen gedacht sind
+(12–15 px Schrift, 32–36 px Zeilen), gelten die Vorgaben der SPEC oben.
+
+**Richtung**
+
+- **Produkt:** Handy-App, mit der der Vater seine Flaschen an zwei Lagerorten im Blick behält, das
+  passende seiner sechs Riedel-Gläser findet und sich Entdeckungen merkt.
+- **Charakter:** persönlich, gelassen, genau.
+- **Welt:** Kellerbuch und Flaschenetikett – Etikettenpapier, Tinte, die rote Kapsel am Flaschenhals.
+- **Momente** (dort darf es reich werden, sonst nirgends): das fotografierte Etikett jedes Weins
+  (ab Phase 3/4) und die Gläser als Zeichnung. Gebaut sind die Zeichnungen der beiden leeren
+  Zustände: die erste Flasche im Regal (Keller) und die sechs Gläser im Regal (Glas-Finder),
+  beide in `components/drawings/`.
+- **Signatur:** der Umriss des Glases – überall dort, wo es um die Wahl des Glases geht, sonst
+  nirgends. Gebaut als Reihe der sechs Gläser (`components/drawings/glass-shelf.tsx`). Das
+  einzelne Glas neben einer Empfehlung kommt mit Phase 3/6 aus denselben Formen
+  (`lib/glass-shapes.ts`), eingeschenkt mit 1 dl in der Farbe des Weins, um den es gerade geht.
+  **Die Formen sind nachgerechnet, aber nicht mit den echten Gläsern verglichen** (siehe
+  «Entscheidungen»).
+
+**Rahmen** (Entscheid des Auftraggebers, 18.12.2026: «Rot nur oben»)
+
+- Rot (`brand`) steht an genau zwei Stellen: im Band oben mit dem Logo (Kopfzeile, Login) und als
+  Schriftfarbe des aktiven Tabs (`brand-strong`). Keine roten Symbole, Knöpfe oder Flächen im Inhalt.
+  Das Weinrot der Zeichnungen (`wine-rot`) ist eine andere, dunklere Farbe und steht nur dort.
+- Das Band steht auf jedem Bildschirm oben, auch ausserhalb des App-Rahmens: Fehlerseite und
+  «Seite nicht gefunden» nehmen dafür `AppHeader`; die Anmeldung hat das grosse rote Feld.
+- Tab-Leiste unten: weiss mit Haarlinie; aktiver Tab rot auf der Stufe `raised`, die anderen in
+  `ink-muted`.
+- Das Logo bleibt, wie es ist: weiss auf rotem Feld (`components/brand/wordmark.svg`). Nicht umfärben.
+
+**Regeln**
+
+- **Farbe:** eine neutrale, warm getönte Reihe (`paper`, `surface`, `raised`, `ink`, `ink-muted`),
+  dazu Rot als einziger Akzent. Hauptknopf in `ink`, keine zweite Akzentfarbe. Einzige Farbe im
+  Inhalt ist der Wein in den Zeichnungen (unten). Trennlinien und
+  Kartenränder sind Haarlinien (`line`); nur Eingabefelder und Nebenknöpfe haben den kräftigeren
+  Rand `line-strong` (Kontrast). Bedeutungsfarben nur für Bedeutung (`danger`), nie als Schmuck.
+  Keine Verläufe, kein Glühen, keine farbigen Schatten. «Bitte prüfen» aus Phase 4 dezent lösen
+  (SPEC §6: «dezent markieren»), nicht mit einem gelben Kasten.
+- **Schrift:** Open Sans für die Oberfläche, Source Serif 4 nur für Seitentitel. Gewichte 400 und 500,
+  nichts Fetteres. Rangfolge über Grösse und Farbe. Keine Versalien mit Sperrung, kein Kursiv.
+  Zahlen (Jahrgang, Bestand, CHF) mit `tabular-nums` und überall im gleichen Format.
+  Überschriften brechen ausgeglichen um, Absätze ohne einzelnes Wort in der letzten Zeile
+  (`text-wrap` in `app/globals.css`) – Text darum in `<h1>`–`<h3>` bzw. `<p>` setzen, nicht in `<div>`.
+- **Abstände:** alles auf dem 4-px-Raster, auch Zeilenhöhen (28/28/32/32/40 px). Keine Zwischenwerte
+  wie `gap-2.5` oder `py-1.5`. Gleiche Dinge sind gleich gross; innerhalb einer Gruppe enger als
+  zwischen Gruppen. Text beginnt links auf einer Linie.
+- **Symbole:** eigener Satz in `components/icons.tsx`, immer 24 px (`size-6`), Strich 1.75, in der
+  Farbe des Textes daneben. Kein Symbol als Schmuck (vor Überschriften, über leeren Zuständen, vor
+  Listenzeilen). Neben Text, der umbrechen kann: `h-7 w-6` statt `size-6` – der Kasten ist dann so
+  hoch wie eine Zeile, das Symbol sitzt mittig auf der ersten (Beispiel `components/ui/notice.tsx`).
+- **Texte:** keine Ausrufezeichen, keine Werbesprache. Überschriften, Beschriftungen, Knöpfe und
+  einzeilige Erläuterungen ohne Schlusspunkt; nur Text aus mehreren Sätzen und Meldungen behalten
+  ihre Punkte. Überschriften nennen die Sache mit den Wörtern des Produkts (Flasche, Lagerort, Glas).
+- **Ecken:** Bedienelemente 12 px (`rounded-xl`), Karten 16 px (`rounded-2xl`). Nichts dazwischen,
+  keine Pillen.
+- **Leere Zustände:** `components/ui/empty-state.tsx` – eine Zeile, was fehlt, eine, wie es sich füllt,
+  linksbündig. Ein Bild nur, wenn es etwas über den Inhalt zeigt (`visual`); die Merkliste hat
+  bewusst keines.
+- **Zeichnungen** (`components/drawings/`): Seitenriss, gezeichnet in Millimetern. Strich in `ink`,
+  so stark wie bei den Symbolen und unabhängig von der Grösse (`line.ts`). Dazu höchstens eine
+  Farbfläche, und die bedeutet etwas: der Wein im Glas, die Kapsel der Flasche (`wine-rot`,
+  `wine-weiss`; Rosé bekommt seine Farbe, sobald der erste Rosé angezeigt wird). Was gezeichnet
+  ist, steht oder liegt auf einer Linie – dem Regalbrett. Keine Schatten, keine Verläufe, kein
+  Rot der Marke, kein Text in der Zeichnung. Neue Zeichnungen nur für Dinge, die es in diesem
+  Keller wirklich gibt.
+- **Bewegung:** eine Kurve (`--default-transition-timing-function`), 150 ms. Antippen: Fläche wechselt,
+  Knöpfe geben eine Spur nach (`scale` 0.98, nur ohne «Bewegung reduzieren»). Nichts läuft in
+  Schleife ausser dem Ladekreis. Übergänge immer benennen (`transition-colors`), nie `transition-all`.
+
+**Nachgemessen** wird davon nur ein Teil (`tools/browser-checks/`): Schriftgewicht höchstens 500 und
+kein Rot der Marke im Inhalt, auch nicht als Fläche oder Strich einer Zeichnung – auf jedem
+geprüften Bildschirm (`lib.mjs`); der Rahmen «Rot nur oben» und dass die Zeichnungen in ihre Karte
+passen in `phones.mjs`. Die Masse der Gläser prüft `lib/glass-shapes.test.ts`. Abstände, Texte,
+Ecken und Symbole prüft kein Skript: beim Bauen selbst einhalten und neue Bildschirme auf dem
+Handy-Profil ansehen.
+
+## Sicherheit und Betrieb (SPEC §4)
+
+- **Row Level Security auf allen Tabellen:** Jeder sieht nur Zeilen mit seiner `user_id`.
+- **Registrierung deaktiviert.** Das Konto wird im Supabase-Dashboard angelegt. Kein Sign-up-Screen.
+- **Storage-Bucket `labels` privat**, Zugriff über signierte URLs. Pfad: `<user_id>/<datei>`.
+- **Alle API-Routen prüfen die Supabase-Session.** Ohne Login kein Scan und keine KI-Abfrage.
+- **Tageslimit:** höchstens 40 KI-Aufrufe pro Tag (Zähler in `ai_usage`). Danach freundlicher Hinweis
+  und manuelle Eingabe.
+- **Keep-alive:** Vercel-Cron einmal täglich auf `/api/keepalive`, mit `CRON_SECRET` abgesichert.
+- **Session bleibt dauerhaft bestehen**; er soll sich nicht neu einloggen müssen.
+- Gemini nur serverseitig; der Schlüssel erreicht nie den Browser.
+
+So ist das umgesetzt – beim Weiterbauen einhalten:
+
+- `proxy.ts` (Next 16: ersetzt `middleware.ts`) erneuert vor jeder Anfrage die Sitzung und lässt ohne
+  Login nur `/login` durch; `/api/*` bekommt dann 401. Die Regeln stehen in `lib/access.ts` (getestet).
+  **Neue öffentliche Pfade** (Phase 6: `/api/keepalive`, Manifest, Service Worker) dort eintragen.
+- `proxy.ts` allein ist kein Schutz: **Jede Seite, jede Server Action und jeder Route Handler, die Daten
+  lesen oder ändern, ruft zuerst `requireUser()` aus `lib/auth.ts` auf.**
+- Serverseitig immer `supabase.auth.getClaims()`, nie `getSession()`.
+- Es gibt **keinen Secret-/Service-Key** in der App. Alles läuft mit dem Publishable Key und der Sitzung
+  des Kontos, also unter RLS. Was mehr Rechte braucht, ist eine eng gefasste SQL-Funktion in `schema.sql`.
+- **Abmelden immer mit `scope: "local"`** – Vater und Sohn teilen sich das Konto; der Standard `global`
+  würde das andere Gerät mit abmelden.
+- Die Sitzung läuft bei Supabase von sich aus nicht ab (Zeitlimits sind Pro-Funktionen und bleiben aus).
+  Das Cookie gilt 400 Tage und wird bei jeder Erneuerung neu gesetzt.
+- Offen für Phase 4: Das Tageslimit schützt nur, solange die Registrierung bei Supabase wirklich aus
+  ist – sonst bekäme jedes neue Konto ein eigenes Kontingent. Beim Bauen des Zählers prüfen, ob er über
+  alle Konten zählen soll (für das eine Konto macht das keinen Unterschied), und mit dem Auftraggeber klären.
+
+## Glas-Empfehlung (SPEC §7) – so ist sie gebaut
+
+Alles steht in `lib/glasses.ts`: reine Logik ohne Datenbank und ohne Oberfläche, läuft im Browser
+(Empfehlung live beim Erfassen) wie auf dem Server. `lib/glasses.test.ts` enthält jeden Pflicht-Test
+der SPEC unter seinem Wortlaut.
+
+- **Riedels Liste gilt, wie sie ist** (181 Einträge). Der Test vergleicht sie Eintrag für Eintrag mit
+  `docs/SPEC.md`. Ergänzt werden dürfen Synonyme und Bedingungen, nie das Glas eines Eintrags.
+- **Aufruf:** `recommendGlass(wein, regeln)` gibt `{ glass, source, match, reason }` zurück – die
+  Werte für `glass`, `glass_source`, `glass_match`, `glass_reason`. Reihenfolge: eigene Regel,
+  Riedels Liste, gemerkte KI-Regel, Standard. Kommt `standard` zurück, steht der Wein nirgends;
+  ab Phase 4 wird dann die KI gefragt. `manuell` setzt nur die Oberfläche (Wahl von Hand beim
+  einzelnen Wein); solche Weine werden nicht neu berechnet. Den Satz zur Herkunft der Empfehlung
+  liefert `describeGlassSource()`, die Namen der Gläser `GLASS_NAMES`.
+- **Suche in der Liste** (`matchRiedelList`): Appellation, dann Region, dann die Rebsorten
+  (Hauptsorte zuerst), dann der Name; die erste Angabe mit einem Treffer entscheidet. In jeder
+  Angabe darf jede Art Eintrag stehen («Bordeaux» als Appellation, «Brunello» im Namen); `type`
+  beschreibt den Eintrag und entscheidet nur bei Gleichstand. Verglichen werden ganze Wörter nach
+  `normalizeTerm()`. Der längste Treffer gewinnt, und ein Wort zählt immer zum längsten Begriff der
+  Liste, in dem es steht: Weisser Crozes-Hermitage ist kein «Hermitage (weiss)».
+- **Vier Sperren pro Eintrag:** Farbe (`colors`), Schaumwein (`sparkling`), Süsswein (`sweet`),
+  Holz (`oaked`). Ohne Angabe gilt ein Eintrag für stillen, trockenen Wein. Holz unbekannt zählt
+  wie «ohne Holz».
+
+Entscheide, die über den Wortlaut der SPEC hinausgehen (21.12.2026, dem Auftraggeber gemeldet):
+
+- **Schaumwein und Süsswein sind eigene Sorten Wein.** Sie passen nur zu Einträgen, die Riedel dafür
+  nennt; alles andere geht an die KI bzw. den Standard. Grund: Die SPEC zählt weissen Champagner,
+  Prosecco und Portwein zu den Lücken der Liste. Ohne diese Sperre bekäme ein Portwein über
+  «Touriga Nacional» das Syrah-Glas mit dem Vermerk «Laut Riedel» und ein Sauternes über
+  «Bordeaux (weiss)» das Riesling-Glas.
+- **Der generische Eintrag «Rosé»** greift für jeden stillen Rosé ohne genaueren Treffer, trocken
+  oder süss – nicht für Schaumwein. Die SPEC schreibt bei «Rosé» nur «rosé», beim Lambrusco
+  dagegen «rot, auch Schaumwein»; für Rosé-Schaumwein nennt Riedel einzig den Rosé Champagne.
+  `ListMatch.via === "fallback"` kennzeichnet diesen Treffer.
+- **Nachsicht bei vergessenen Schaltern**, wo es den Wein nur in einer Art gibt: Barsac, Loupiac und
+  Quarts de Chaume (immer süss) und Rosé Champagne (immer Schaumwein) passen mit und ohne Schalter.
+  «Riesling (Spätlese)» passt trocken wie süss. «Auslese (süss)», «Tokaji (süss)» und
+  «Blanc de Noirs» (Schaumwein) verlangen den Schalter, weil es sie auch anders gibt.
+- **Alte oder Neue Welt** (nur Pinot Noir) entscheidet das Land des Weins (`NEW_WORLD`); ohne Land
+  gilt Alte Welt. Syrah und Shiraz führen von überall zu «Syrah Alte Welt» (SPEC).
+- **Synonyme** über das Minimum der SPEC hinaus, alle beim Eintrag notiert. Die wichtigsten:
+  «Beaujolais Cru» = die neun Crus ausser Moulin-à-Vent; Müller-Thurgau = Riesling-Silvaner
+  (Schweizer Name; Rivaner bleibt getrennt); Blauburgunder = Clevner; «Côtes du Rhône» für den roten
+  wie den Rosé-Eintrag (die Farbe entscheidet); Champagne/Champagner für «Rosé Champagne».
+  Bewusst **nicht** aufgenommen, weil das Wort auch anderes heisst: Rolle (Mont-sur-Rolle),
+  Cabernet allein (Cabernet Dorsa, Cabernet Jura), Johannisberg, Ermitage, Toro, Steen, Tokay und
+  «Burgunder» für Weisswein (Weisser und Grauer Burgunder sind Rebsorten).
+- **Montepulciano** ist bei Riedel die Rebsorte. «Rosso di Montepulciano» und «Vin Santo di
+  Montepulciano» (Stadt in der Toskana) sind über `exclude` ausgenommen.
+- **Regeln** (`findRule`): Die Appellation, die Region oder die Hauptrebsorte muss genau
+  übereinstimmen (nach `normalizeTerm()`), und die Regel gilt nur für dieselbe Farbe, getrennt nach
+  Still- und Schaumwein und nach trocken und süss. Schlüssel in `glass_rules.key` mit
+  `normalizeTerm()` bilden.
+
+Offen für die nächsten Phasen:
+
+- Phase 3: Das Formular braucht Farbe, Schaumwein, Süsswein, Holz und die Rebsorten in der
+  Reihenfolge ihrer Bedeutung – sonst kann die Liste nicht richtig sperren.
+- Phase 4: Die SPEC speichert die KI-Antwort «für Appellation bzw. Hauptrebsorte». Bei weiten
+  Appellationen («Valais») spricht alles für die Rebsorte; beim Bauen festlegen und melden.
+- Phase 5/6: Merkliste ohne Farbe und Glas-Finder mit freiem Text – `matchRiedelList` je Farbe
+  aufrufen und Treffer über `fallback` weglassen, solange die Farbe nicht bekannt ist.
+
+## Technik – geprüfter Stand (Dezember 2026)
+
+**Next.js 16.5** (App Router, Turbopack, React 19.3, Tailwind 4.3)
+
+- `cacheComponents` und `partialPrefetching` sind an (Vorgabe von create-next-app). Folge: Wer
+  `cookies()`, `headers()`, `searchParams` oder unbekannte `params` liest – also alles, was Daten des
+  Kontos lädt –, **muss hinter `<Suspense>` stehen**, sonst bricht der Build ab. Muster: Seite ist
+  statische Hülle, die Daten lädt eine eigene `async`-Komponente (Beispiel `components/location-list.tsx`).
+- `usePathname()` in einem Layout braucht `<Suspense>`, sobald darunter Seiten mit variabler Adresse
+  liegen (darum der Fallback um die Tab-Leiste in `app/(app)/layout.tsx`).
+- Fehlergrenzen (`error.tsx`) bekommen `{ error, retry }`, nicht mehr `reset`.
+- Typen: `LayoutProps<'/…'>` und `PageProps<'/…'>` sind global; `npm run typecheck` erzeugt sie.
+- Daten werden bewusst bei jedem Aufruf frisch gelesen (kein `use cache`), weil zwei Geräte dasselbe
+  Konto nutzen. Nach Änderungen in Server Actions `revalidatePath`/`refresh` aus `next/cache`.
+- **Daten des Kontos nur über `createClient()` aus `lib/supabase/server.ts` lesen.** Dort steht
+  `await io()` (aus `next/cache`): Es hält jedes Vorab-Rendern an, auch das für vorgeladene Links. Ohne
+  das meldet Next «encountered the unstable value `Date.now()` while prerendering», weil der
+  Supabase-Client die Uhrzeit liest. Wer anderswo `Date.now()`, `new Date()` oder `Math.random()` in
+  einer Server Component braucht, ruft vorher ebenfalls `await io()` auf (hinter `<Suspense>`).
+- Nach Änderungen immer auch das Server-Log ansehen (`next start` und `next dev`): Solche Meldungen
+  brechen weder Build noch Seite, stehen aber dort.
+
+**Supabase** (`@supabase/ssr` 0.12, `@supabase/supabase-js` 2.120)
+
+- Env-Namen: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Format
+  `sb_publishable_…`; die alten `anon`-JWTs funktionieren weiterhin).
+- Server: `lib/supabase/server.ts` (`createClient()`, pro Anfrage neu). Ein Browser-Client kommt erst
+  dazu, wenn Fotos direkt in den Storage hochgeladen werden (Phase 3/4).
+- `supabase/schema.sql` ist die einzige Quelle für die Datenbank und **mehrfach ausführbar**
+  (SQL-Editor). Nach jeder Änderung: `start.sh`, `check.mjs`, `gen-types.sh`.
+  `lib/supabase/database.types.ts` nie von Hand ändern.
+
+**Gemini** (für Phase 4 – noch nicht vollständig geprüft)
+
+- SDK: `@google/genai`. Strukturierte Ausgabe über `config.responseMimeType: "application/json"` plus
+  `config.responseSchema` (aus den Beispielen im SDK-Repository).
+- Modell kommt aus `GEMINI_MODEL`. Stand der Recherche: `gemini-3.8-flash`. **Vor Phase 4 gegen
+  ai.google.dev prüfen** (Modellname, Bildeingabe, Timeout-Option, Preise, Bedingungen für die Schweiz) –
+  die Seite war beim Aufsetzen nicht erreichbar.
+- Der Aufruf steckt hinter einer einzigen Funktion in `lib/vision.ts`.
+
+## Entscheidungen und Abweichungen von der SPEC
+
+- **Name und Farbe:** Die App heisst «Maurice Wein-Depot» (statt «Weinkeller»), Markenfarbe ist das Rot
+  des Logos `#D5111D` (statt Bordeaux). Vorgabe des Auftraggebers nach der SPEC. Logo:
+  `components/brand/wordmark.svg` (aus `design/logo-original.jpg` nachgezeichnet).
+- **`glass_rules`** ist zusätzlich nach `color`, `sparkling` und `sweet` getrennt (unique auf `user_id,
+  key_type, key, color, sparkling, sweet`) und hat `label`, `matched_entry`, `reason`. Grund: Eine Regel
+  für «Rioja» darf wegen der Farb-Sperre nicht gleichzeitig für roten und weissen Rioja gelten, eine für
+  «Sémillon» nicht für den trockenen und den süssen (`sweet` seit Phase 2).
+- **Glas-Empfehlung:** Was über den Wortlaut der SPEC hinausgeht, steht im Abschnitt «Glas-Empfehlung».
+- **`wines.glass_reason` / `wishlist.glass_reason`:** Begründung der KI für die Anzeige (SPEC §7).
+- **`wishlist`:** `color`, `glass`, `glass_source` dürfen leer sein («alles ausser dem Namen ist optional»).
+- **`ai_usage`** ist für das Konto nur lesbar; hochgezählt wird in Phase 4 über eine SQL-Funktion.
+- **Standard-Lagerorte:** SQL-Funktion `ensure_default_locations()`, aufgerufen beim Login und als
+  Sicherheitsnetz beim ersten Lesen (`lib/locations.ts`). Damit das «erste Login» eindeutig bleibt,
+  darf der letzte Lagerort später nicht gelöscht werden.
+- **Tab-Beschriftung** läuft in der schmalen Schnittbreite der Schrift (`font-stretch: 75%`), damit vier
+  Wörter in 18 px auf 320 px Breite passen.
+- **Runder Knopf «Wein erfassen» unten rechts** (SPEC §8) statt Kamera-Knopf in der Mitte der Tab-Leiste
+  wie bei Vivino: Fünf Felder mit 18-px-Schrift haben auf einem Handy keinen Platz.
+- **Aussehen weicht vom Vivino-Vorbild ab:** Rot nur im Band oben, Tab-Leiste hell, Hauptknopf in Tinte
+  statt Grün (Entscheid des Auftraggebers nach dem unslop-Durchgang, siehe «Gestaltung»).
+- **Glasumrisse sind berechnet, nicht abgezeichnet** (`lib/glass-shapes.ts`, zweiter unslop-Durchgang
+  am 18.12.2026). Quellen: riedel.com für Höhe (245 mm bei allen) und Inhalt, barstuff.com für den
+  Durchmesser von Kelch und Öffnung (Syrah, Sauvignon Blanc, Riesling, Chardonnay). Die Kelchhöhe
+  nennt niemand; sie folgt aus dem Inhalt. Geschätzt sind die Lage der breitesten Stelle, die
+  Rundung des Bodens und beim Cabernet und Pinot Noir auch Öffnung und Fuss. Herstellerbilder
+  liessen sich nicht ansehen (riedel.com ist in der Arbeitsumgebung gesperrt). **Offen:** Abgleich
+  mit den echten Gläsern oder mit Fotos – vorher nicht als Erkennungshilfe neben Empfehlungen
+  einsetzen. Korrigiert wird nur die Tabelle `GLASSES`; die Tests rechnen den Inhalt nach.
+  Fundstellen: riedel.com/en/shop/performance/ (`cabernet-merlot-688400098`, `pinot-noir-688400067`,
+  `syrah-shiraz-688400041`, `sauvignon-blanc-688400033`, `riesling-688400015`,
+  `chardonnay-688400097`) und die Seiten der vier Gläser der Serie «Performance» auf barstuff.com;
+  für das Verhältnis von Öffnung zu Kelch beim Pinot Noir und Cabernet die Veritas-Gläser dort.
+
+## Aufbau
+
+```
+app/                     Seiten. (app)/ = alles nach dem Login mit Kopfzeile und Tab-Leiste
+  login/                 Login (Server Action in actions.ts)
+components/              Bausteine; ui/ = Knopf, Karte, Hinweis, Ladezustand, leerer Zustand
+  drawings/              Zeichnungen: sechs Gläser im Regal, erste Flasche
+lib/                     Logik ohne UI, mit Tests daneben (*.test.ts)
+  glasses.ts             Glas-Empfehlung: die sechs Gläser, Riedels Liste, Regeln, Standard
+  glass-shapes.ts        Masse und Umrisse der sechs Gläser
+  supabase/              Server-Client, Sitzungs-Proxy, erzeugte Typen
+proxy.ts                 Sitzung erneuern, Zugriff ohne Login sperren
+supabase/schema.sql      Tabellen, RLS, Funktionen, Bucket
+tools/local-supabase/    lokale Testumgebung ohne Docker
+tools/browser-checks/    Abläufe im Handy-Browser (Playwright): Phase 1, Samsung-Profile, Störung, Sitzung, Dev-Modus
+docs/SPEC.md             Spezifikation
+```
+
+Code-Bezeichner englisch, Kommentare und alle sichtbaren Texte deutsch. Logik, die sich ohne Browser
+prüfen lässt, gehört nach `lib/` und bekommt Tests.

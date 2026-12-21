@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+/*
+ * Gestaltungsregeln (siehe CLAUDE.md):
+ * - Schrift nie kleiner als 18 px. Darum gibt es die kleinen Tailwind-Grössen
+ *   (text-xs, text-sm) hier gar nicht; text-base ist die kleinste.
+ * - Alles, was man antippt, ist mindestens 48 px hoch (min-h-12 = 48 px).
+ * - Abstände und feste Höhen liegen auf dem 4-px-Raster, auch die Zeilenhöhen.
+ * - Farbpaare sind auf Kontrast geprüft (Werte in Klammern).
+ */
+@theme {
+  /* Marke: Rot aus dem Logo. Es steht nur im Band oben (Kopfzeile, Login) und
+     markiert den aktiven Tab – sonst nirgends. Weiss darauf: 5.35:1 */
+  --color-brand: #d5111d;
+  /* Dunkleres Rot für Schrift auf hellem Grund: 7.5:1 auf Weiss, 6.4:1 auf der Stufe */
+  --color-brand-strong: #aa0e18;
+
+  /* Eine neutrale Reihe, warm getönt wie Etikettenpapier und Tinte. */
+  --color-paper: #faf7f2;
+  --color-surface: #ffffff;
+  /* Kleine Stufe für Gedrücktes und Ausgewähltes */
+  --color-raised: #f1ece4;
+  /* Text und Hauptknopf: 16:1 auf Papier, Weiss darauf 17:1 */
+  --color-ink: #1f1a17;
+  /* Hauptknopf gedrückt oder beschäftigt. Weiss darauf: 12.5:1 */
+  --color-ink-soft: #3a322d;
+  /* Nebentext und Symbole: 7.6:1 auf Weiss, 7.1:1 auf Papier, 6.5:1 auf der Stufe */
+  --color-ink-muted: #5b524c;
+  /* Haarlinie: Tinte mit 10 % Deckkraft */
+  --color-line: rgb(31 26 23 / 0.1);
+  /* Rahmen von Eingabefeldern und Nebenknöpfen: 4.9:1 auf Weiss */
+  --color-line-strong: #7a6f66;
+
+  /* Fehler: 8:1 auf dem Fehlergrund, 9.1:1 auf Weiss */
+  --color-danger: #8c1d18;
+  --color-danger-soft: #fbeeec;
+
+  /* Wein in den Zeichnungen (im Glas, an der Kapsel): die einzige Farbe im Inhalt.
+     Sie zeigt die Farbe des Weins und sonst nichts – nie für Text oder Bedienung. */
+  --color-wine-rot: #7a1f30;
+  --color-wine-weiss: #e6cc74;
+
+  --font-sans: var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
+
+  /* Schriftgrössen 18 / 20 / 22 / 26 / 32 px mit Zeilenhöhen 28 / 28 / 32 / 32 / 40 px */
+  --text-*: initial;
+  --text-base: 1.125rem;
+  --text-base--line-height: calc(28 / 18);
+  --text-lg: 1.25rem;
+  --text-lg--line-height: calc(28 / 20);
+  --text-xl: 1.375rem;
+  --text-xl--line-height: calc(32 / 22);
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: calc(32 / 26);
+  --text-3xl: 2rem;
+  --text-3xl--line-height: calc(40 / 32);
+
+  --shadow-card: 0 1px 2px rgb(31 26 23 / 0.05);
+
+  /* Eine Kurve für alle Übergänge, kurz für Rückmeldungen. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-duration: 150ms;
+
+  /* Ladehinweis erst nach gut einer halben Sekunde zeigen: Bei schnellen
+     Antworten blitzt nichts auf, bei langsamen steht klar da, was passiert. */
+  --animate-appear-late: appear-late 0.2s cubic-bezier(0.22, 1, 0.36, 1) 0.6s both;
+
+  @keyframes appear-late {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/*
+ * Smartphone zuerst. Gebaut wird für ein Handy im Hochformat (320–480 px breit).
+ * «short:» greift, wenn das Handy quer gehalten wird: Dann ist der Bildschirm nur
+ * rund 300–480 px hoch, Kopfzeile und Tab-Leiste machen sich klein.
+ */
+@custom-variant short {
+  @media (orientation: landscape) and (max-height: 30rem) {
+    @slot;
+  }
+}
+
+/*
+ * Seitenabstand, der einer Kamera-Aussparung ausweicht (Querformat):
+ * px-safe-4 = mindestens 1rem, sonst so viel, wie das Gerät verlangt.
+ */
+@utility px-safe-* {
+  padding-left: max(--spacing(--value(integer)), env(safe-area-inset-left));
+  padding-right: max(--spacing(--value(integer)), env(safe-area-inset-right));
+}
+
+@layer base {
+  html {
+    /* Verhindert, dass Android-Browser Text eigenmächtig vergrössern und das Layout sprengen. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    background-color: var(--color-paper);
+    /* Kein erzwungenes Abdunkeln im Dunkelmodus des Handys (siehe app/layout.tsx). */
+    color-scheme: only light;
+    /* Was ins Bild gerollt wird (Fokus, Rückfragen), landet nicht hinter der
+       festen Kopfzeile oder der Tab-Leiste. */
+    scroll-padding-top: calc(env(safe-area-inset-top) + 5rem);
+    scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 6rem);
+  }
+
+  @media (orientation: landscape) and (max-height: 30rem) {
+    html {
+      scroll-padding-top: 0.5rem;
+      scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 4.5rem);
+    }
+  }
+
+  body {
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    color: var(--color-ink);
+    background-color: var(--color-paper);
+    /* Kein grauer Blitz beim Antippen; sichtbar wird der Druck über :active. */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Doppeltes Antippen (z. B. zweimal schnell «+») löst kein Zoomen aus.
+     Zoomen mit zwei Fingern bleibt möglich. */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+
+  /* Deutlich sichtbarer Fokus für Tastatur und Bedienungshilfen. */
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  /* Lange deutsche Wörter dürfen umbrechen statt den Bildschirm zu sprengen. */
+  h1,
+  h2,
+  h3,
+  p,
+  li,
+  label {
+    overflow-wrap: break-word;
+  }
+
+  /* Zeilenumbruch auf schmalen Handys: Überschriften verteilen sich gleichmässig
+     auf ihre Zeilen, in Absätzen bleibt kein einzelnes Wort allein am Schluss. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
