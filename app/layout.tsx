@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Open_Sans, Source_Serif_4 } from "next/font/google";
 
-import { ServiceWorker } from "@/components/app-life";
+import { ServiceWorker, TapFeedback } from "@/components/app-life";
 import { TEXT_SIZE_SCRIPT } from "@/lib/text-size";
 
 import "./globals.css";
@@ -40,7 +40,7 @@ export const metadata: Metadata = {
 // Smartphone zuerst: Breite des Geräts, Zoomen mit zwei Fingern bleibt erlaubt.
 export const viewport: Viewport = {
   // Färbt die Leiste des Browsers bzw. die Statusleiste im Rot der App.
-  themeColor: "#d5111d",
+  themeColor: "#f40009",
   // «only light»: Steht das Handy im Dunkelmodus, färbt Chrome die App nicht
   // eigenmächtig um – Kontraste und Farben bleiben wie gestaltet.
   colorScheme: "only light",
@@ -63,6 +63,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-dvh font-sans">
         {children}
         <ServiceWorker />
+        <TapFeedback />
       </body>
     </html>
   );

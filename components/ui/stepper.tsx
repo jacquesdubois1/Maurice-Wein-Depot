@@ -4,9 +4,9 @@ import { MinusIcon, PlusIcon } from "@/components/icons";
 import { FIELD_CLASS } from "@/components/ui/field";
 
 const STEP_BUTTON_BASE =
-  "inline-flex shrink-0 select-none items-center justify-center rounded-xl border border-line-strong bg-surface text-ink transition-[background-color,scale] active:bg-raised motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:border-line disabled:text-ink-muted/50";
+  "inline-flex shrink-0 select-none items-center justify-center press clear-glass rounded-full border border-line-strong text-ink disabled:cursor-not-allowed disabled:border-line disabled:shadow-none disabled:text-ink-muted/50";
 
-/** Quadratischer Knopf für «−» und «+»: 56 px, gut mit dem Daumen zu treffen. */
+/** Runder Knopf für «−» und «+»: 56 px, gut mit dem Daumen zu treffen. */
 export const STEP_BUTTON = `${STEP_BUTTON_BASE} size-14`;
 
 /**

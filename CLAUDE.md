@@ -179,14 +179,27 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
   **Ausnahme Glas-Finder** (22.12.2026): Der Auftraggeber will das Glas dort sehen. Es steht gross
   über seinem Namen (`components/drawings/glass.tsx`); der Name bleibt massgebend.
 
-**Rahmen** (Entscheid des Auftraggebers, 18.12.2026: «Rot nur oben»)
+**Rot und Glas** (Wunsch des Auftraggebers, 22.12.2026; löst «Rot nur oben» vom 18.12. ab)
 
-- Rot (`brand`) steht an genau zwei Stellen: im Band oben mit dem Logo (Kopfzeile, Login) und als
-  Schriftfarbe des aktiven Tabs (`brand-strong`). Keine roten Symbole, Knöpfe oder Flächen im Inhalt.
-  Das Weinrot der Zeichnungen (`wine-rot`) ist eine andere, dunklere Farbe und steht nur dort.
+- Vorbild ist cokephotospot.ch, davon **nur die Stärke des Rots und die Knöpfe** – ausdrücklich ohne
+  Santa, weisses Band und Luftblasen. Auch Logo und Hausschrift von Coca-Cola bleiben draussen.
+- **Rot heisst: antippbar oder gewählt.** `red-glass` für den Hauptknopf und das Gewählte
+  (Filter-Knopf, Fläche der Auswahl), `red-field` für Band und Anmeldung, `brand-strong` für den
+  aktiven Tab. Kein Rot als Schmuck, für Text oder in Zeichnungen (`wine-rot` ist eine andere Farbe).
+- `brand` (#f40009) trägt nur das Logo: Weiss darauf hat 4.33:1. Knöpfe mit Schrift nehmen
+  `red-glass` (mindestens 4.5:1).
+- Nebenknöpfe, «−» und «+»: helles Glas (`clear-glass`) mit dem kräftigen Rand. **Löschen ist nie
+  gefüllt**, sonst sieht es aus wie der Hauptknopf.
+- **Antippen** (`press`): Der Knopf gibt nach (0.96), beim Loslassen läuft ein Lichtkreis darüber.
+  Bei der Auswahl (`ChoiceGroup`) gleitet die rote Fläche zum gewählten Feld. Mit «Bewegung
+  reduzieren» bleibt nur das Aufhellen. `TapFeedback` nicht entfernen: Ohne einen Zuhörer für
+  Berührungen zeigt Safari auf dem iPhone `:active` nicht.
+
+**Rahmen**
+
 - Das Band steht auf jedem Bildschirm oben, auch ausserhalb des App-Rahmens: Fehlerseite und
   «Seite nicht gefunden» nehmen dafür `AppHeader`; die Anmeldung hat das grosse rote Feld.
-- Tab-Leiste unten: weiss mit Haarlinie; aktiver Tab rot auf der Stufe `raised`, die anderen in
+- Tab-Leiste unten: helles Glas (95 % deckend, damit die Wörter lesbar bleiben) mit Haarlinie; aktiver Tab rot auf der Stufe `raised`, die anderen in
   `ink-muted`. Der aktive Tab hebt sich nicht nur durch die Farbe ab (Rot und Grau sind etwa gleich
   hell): Sein Wort steht in 500 statt 400, sein Symbol ist getönt (`filled` in `components/icons.tsx`).
 - Das Logo bleibt, wie es ist: weiss auf rotem Feld (`components/brand/wordmark.svg`). Nicht umfärben.
@@ -194,11 +207,12 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
 **Regeln**
 
 - **Farbe:** eine neutrale, warm getönte Reihe (`paper`, `surface`, `raised`, `ink`, `ink-muted`),
-  dazu Rot als einziger Akzent. Hauptknopf in `ink`, keine zweite Akzentfarbe. Einzige Farbe im
-  Inhalt ist der Wein in den Zeichnungen (unten). Trennlinien und
+  dazu Rot als einziger Akzent (oben, «Rot und Glas»). Einzige andere Farbe im Inhalt ist der Wein in
+  den Zeichnungen (unten). Trennlinien und
   Kartenränder sind Haarlinien (`line`); nur Eingabefelder und Nebenknöpfe haben den kräftigeren
   Rand `line-strong` (Kontrast). Bedeutungsfarben nur für Bedeutung (`danger`), nie als Schmuck.
-  Keine Verläufe, kein Glühen, keine farbigen Schatten. «bitte prüfen» (Phase 4) steht als Wort in
+  Verläufe, Lichtkante und roter Schatten nur in den drei Bausteinen `red-field`, `red-glass`,
+  `clear-glass` – sonst nirgends. «bitte prüfen» (Phase 4) steht als Wort in
   `ink-muted` rechts neben der Beschriftung des Felds (SPEC §6: «dezent markieren») – kein Kasten,
   keine Farbe.
 - **Schrift:** Open Sans für die Oberfläche, Source Serif 4 nur für Seitentitel. Gewichte 400 und 500,
@@ -218,8 +232,8 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
 - **Texte:** keine Ausrufezeichen, keine Werbesprache. Überschriften, Beschriftungen, Knöpfe und
   einzeilige Erläuterungen ohne Schlusspunkt; nur Text aus mehreren Sätzen und Meldungen behalten
   ihre Punkte. Überschriften nennen die Sache mit den Wörtern des Produkts (Flasche, Lagerort, Glas).
-- **Ecken:** Bedienelemente 12 px (`rounded-xl`), Karten 16 px (`rounded-2xl`). Nichts dazwischen,
-  keine Pillen. Ausnahmen: der runde Knopf «Wein erfassen» und die Filter-Knöpfe im Keller.
+- **Ecken:** Knöpfe rund (28 px, bei einer Zeile ein Halbkreis), Eingabefelder 12 px (`rounded-xl`),
+  Karten 16 px (`rounded-2xl`).
 - **Leere Zustände:** `components/ui/empty-state.tsx` – eine Zeile, was fehlt, eine, wie es sich füllt,
   linksbündig. Ein Bild nur, wenn es etwas über den Inhalt zeigt (`visual`); die Merkliste hat
   bewusst keines.
@@ -230,13 +244,13 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
   ist, steht oder liegt auf einer Linie – dem Regalbrett. Keine Schatten, keine Verläufe, kein
   Rot der Marke, kein Text in der Zeichnung. Neue Zeichnungen nur für Dinge, die es in diesem
   Keller wirklich gibt.
-- **Bewegung:** eine Kurve (`--default-transition-timing-function`), 150 ms. Antippen: Fläche wechselt,
-  Knöpfe geben eine Spur nach (`scale` 0.98, nur ohne «Bewegung reduzieren»). Nichts läuft in
+- **Bewegung:** eine Kurve (`--default-transition-timing-function`), 150 ms; die federnde Kurve nur für die
+  gleitende Auswahl und das Symbol des neuen Tabs. Antippen: `press` (oben). Nichts läuft in
   Schleife ausser dem Ladekreis. Übergänge immer benennen (`transition-colors`), nie `transition-all`.
 
 **Nachgemessen** wird davon nur ein Teil (`tools/browser-checks/`): Schriftgewicht höchstens 500 und
-kein Rot der Marke im Inhalt, auch nicht als Fläche oder Strich einer Zeichnung – auf jedem
-geprüften Bildschirm (`lib.mjs`); der Rahmen «Rot nur oben» und dass die Zeichnungen in ihre Karte
+Rot im Inhalt nur auf Antippbarem, nie in einer Zeichnung – auf jedem
+geprüften Bildschirm (`lib.mjs`); der Rahmen (Band rot, Leiste hell, aktiver Tab rot) und dass die Zeichnungen in ihre Karte
 passen in `phones.mjs`. Die Masse der Gläser prüft `lib/glass-shapes.test.ts`. Aus «Bedienung»
 gemessen: Schrift mindestens 18 px und Antippbares mindestens 48 px mal 15/16 (bei «Gross» die vollen Werte), kein Querscrollen (`lib.mjs`),
 dazu seit Phase 3, dass «Rückgängig» nie auf der bedienten Zeile liegt (`phones.mjs`) und dass
@@ -704,8 +718,8 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
 
 ## Entscheidungen und Abweichungen von der SPEC
 
-- **Name und Farbe:** Die App heisst «Maurice Wein-Depot» (statt «Weinkeller»), Markenfarbe ist das Rot
-  des Logos `#D5111D` (statt Bordeaux). Vorgabe des Auftraggebers nach der SPEC. Logo:
+- **Name und Farbe:** Die App heisst «Maurice Wein-Depot» (statt «Weinkeller»), Markenfarbe ist seit dem
+  22.12.2026 `#F40009` (vorher das Rot des Logos `#D5111D`, laut SPEC Bordeaux). Vorgabe des Auftraggebers nach der SPEC. Logo:
   `components/brand/wordmark.svg` (aus `design/logo-original.jpg` nachgezeichnet).
 - **`glass_rules`** ist zusätzlich nach `color`, `sparkling` und `sweet` getrennt (unique auf `user_id,
   key_type, key, color, sparkling, sweet`) und hat `label`, `matched_entry`, `reason`. Grund: Eine Regel
@@ -729,8 +743,8 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
   Wörter in 18 px auf 320 px Breite passen.
 - **Runder Knopf «Wein erfassen» unten rechts** (SPEC §8) statt Kamera-Knopf in der Mitte der Tab-Leiste
   wie bei Vivino: Fünf Felder mit 18-px-Schrift haben auf einem Handy keinen Platz.
-- **Aussehen weicht vom Vivino-Vorbild ab:** Rot nur im Band oben, Tab-Leiste hell, Hauptknopf in Tinte
-  statt Grün (Entscheid des Auftraggebers nach dem unslop-Durchgang, siehe «Gestaltung»).
+- **Aussehen weicht vom Vivino-Vorbild ab:** rotes Band, helle Tab-Leiste, Hauptknopf in rotem Glas
+  statt Grün (Entscheid des Auftraggebers, siehe «Gestaltung»).
 - **Keller (Phase 3):** Was über den Wortlaut der SPEC hinausgeht, steht im Abschnitt «Keller» –
   vor allem: Flaschen-Zeichnung statt Foto bis Phase 4, «Rückgängig» als Hinweis für 10 Sekunden,
   der der bedienten Zeile ausweicht, Rückfragen mit Schutz vor doppeltem Antippen, Suche auch in

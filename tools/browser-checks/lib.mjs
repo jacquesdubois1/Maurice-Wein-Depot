@@ -68,7 +68,7 @@ export function summary() {
   if (failed.length > 0) process.exitCode = 1;
 }
 
-/** «#d5111d» oder «#fff» so geschrieben, wie der Browser Farben meldet: «rgb(213, 17, 29)». */
+/** «#f40009» oder «#fff» so geschrieben, wie der Browser Farben meldet: «rgb(244, 0, 9)». */
 function rgb(hex) {
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(hex);
   const long = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
@@ -87,6 +87,7 @@ export async function themeColors(page) {
     return {
       brand: read("--color-brand"),
       brandStrong: read("--color-brand-strong"),
+      action: read("--color-action"),
       surface: read("--color-surface"),
     };
   });
@@ -103,13 +104,13 @@ export const px = (value) => value * SCALE;
 /**
  * Vorgaben aus SPEC §9 in der Darstellung «Normal»: Schrift mindestens 16.9 px (18 px in
  * «Gross»), Antippbares mindestens 45 px hoch (48 px in «Gross»), kein Querscrollen. Dazu zwei Regeln der Gestaltung (CLAUDE.md): keine Schrift fetter
- * als 500, und das Rot der Marke steht nur im Rahmen, nie im Inhalt (<main>) – auch
- * nicht in einer Zeichnung.
+ * als 500, und Rot heisst im Inhalt (<main>) «antippbar oder gewählt»: Es steht nur auf
+ * Knöpfen, Links und Auswahlfeldern – nie als Schmuck, auch nicht in einer Zeichnung.
  * Gibt die Verstösse als Liste zurück.
  */
 export async function audit(page) {
-  const { brand, brandStrong } = await themeColors(page);
-  return page.evaluate(({ brand, brandStrong, scale }) => {
+  const { brand, brandStrong, action } = await themeColors(page);
+  return page.evaluate(({ brand, brandStrong, action, scale }) => {
     // «Gross» ist in den Einstellungen wählbar; dann gelten die vollen Masse.
     const factor = { gross: 1, klein: 14 / 16 }[document.documentElement.dataset.text] ?? scale;
     const problems = [];
@@ -160,12 +161,12 @@ export async function audit(page) {
       problems.push(`breiter als der Bildschirm: ${doc.scrollWidth} > ${window.innerWidth}`);
     }
 
-    if (!brand || !brandStrong) {
-      problems.push("Farben der Marke nicht lesbar (--color-brand, --color-brand-strong)");
+    if (!brand || !brandStrong || !action) {
+      problems.push("Farben der Marke nicht lesbar (--color-brand, --color-brand-strong, --color-action)");
     } else {
-      const red = new Set([brand, brandStrong]);
+      const red = new Set([brand, brandStrong, action]);
       for (const el of document.querySelectorAll("main, main *")) {
-        if (!visible(el)) continue;
+        if (!visible(el) || (el.closest("a, button, [role=radiogroup]") && !el.matches("svg *"))) continue;
         const style = getComputedStyle(el);
         const found = [
           style.color,
@@ -180,19 +181,19 @@ export async function audit(page) {
         ].some((color) => red.has(color));
         if (found) {
           const what = el.textContent.trim().slice(0, 30);
-          problems.push(`Rot der Marke im Inhalt: <${el.tagName.toLowerCase()}> «${what}»`);
+          problems.push(`Rot ohne Bedienung im Inhalt: <${el.tagName.toLowerCase()}> «${what}»`);
         }
       }
     }
     return problems;
-  }, { brand, brandStrong, scale: SCALE });
+  }, { brand, brandStrong, action, scale: SCALE });
 }
 
 /** Prüft die Vorgaben und meldet das Ergebnis unter dem angegebenen Namen. */
 export async function checkRules(page, name) {
   const problems = await audit(page);
   check(
-    `${name}: Schrift ≥ 17 px und höchstens 500 fett, Antippbares ≥ 45 px, kein Querscrollen, kein Rot im Inhalt`,
+    `${name}: Schrift ≥ 17 px und höchstens 500 fett, Antippbares ≥ 45 px, kein Querscrollen, Rot nur auf Antippbarem`,
     problems.length === 0,
     problems.join(" | "),
   );

@@ -492,7 +492,7 @@ check(
   head.viewport,
 );
 check("Inhalt darf bis unter Statusleiste und Gestenbalken (viewport-fit=cover)", head.viewport.includes("viewport-fit=cover"));
-check("Browser-Leiste im Rot der App", head.themeColor.toLowerCase() === "#d5111d", head.themeColor);
+check("Browser-Leiste im Rot der App", head.themeColor.toLowerCase() === "#f40009", head.themeColor);
 check("Dunkelmodus des Handys färbt die App nicht um (only light)", head.colorScheme === "only light", head.colorScheme);
 
 const fields = await firstPage.evaluate(() => {
@@ -598,9 +598,9 @@ for (const phone of PHONES) {
     const frame = await chrome(page);
     const colors = await themeColors(page);
     check(
-      `${title} · Rot nur oben: Band rot, Tab-Leiste hell, nur der aktive Tab rot beschriftet`,
+      `${title} · Rahmen: Band rot, Tab-Leiste helles Glas, nur der aktive Tab rot beschriftet`,
       frame.headerColor === colors.brand &&
-        frame.navColor === colors.surface &&
+        (await page.evaluate(() => { const pen = document.createElement("canvas").getContext("2d"); pen.fillStyle = getComputedStyle(document.querySelector("nav")).backgroundColor; pen.fillRect(0, 0, 1, 1); const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data; return Math.min(r, g, b) >= 250 && a >= 0.8 * 255 && a < 255; })) &&
         frame.activeTabColors.length === 1 &&
         frame.activeTabColors[0] === colors.brandStrong,
       `Band ${frame.headerColor}, Leiste ${frame.navColor}, aktiv ${frame.activeTabColors.join(" / ")}`,

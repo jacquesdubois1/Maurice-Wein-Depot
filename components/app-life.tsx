@@ -19,6 +19,20 @@ export function ServiceWorker() {
   return null;
 }
 
+const nothing = () => {};
+
+/**
+ * Safari auf dem iPhone zeigt den gedrückten Zustand (`:active`) nur, wenn die Seite auf
+ * Berührungen hört. Dieser leere Zuhörer genügt; `passive` hält das Rollen flüssig.
+ */
+export function TapFeedback() {
+  useEffect(() => {
+    document.addEventListener("touchstart", nothing, { passive: true });
+    return () => document.removeEventListener("touchstart", nothing);
+  }, []);
+  return null;
+}
+
 /**
  * Lädt die Daten neu, wenn die App nach einer Pause wieder in den Vordergrund kommt
  * (lib/resume.ts). Als installierte App bleibt sie sonst tagelang auf dem alten Stand.

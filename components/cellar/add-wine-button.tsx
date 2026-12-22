@@ -16,7 +16,7 @@ export function AddButton({ href, children }: { href: string; children: string }
       <div className="mx-auto flex max-w-xl justify-end px-safe-4">
         <Link
           href={href}
-          className="pointer-events-auto inline-flex min-h-14 select-none items-center gap-2 rounded-full bg-ink pr-6 pl-5 text-lg font-medium text-white shadow-float transition-[background-color,scale] active:bg-ink-soft motion-safe:active:scale-[0.98] focus-visible:outline-offset-4"
+          className="pointer-events-auto inline-flex min-h-14 select-none items-center gap-2 press red-glass rounded-full pr-6 pl-5 text-lg font-medium text-white [--press-light:rgb(255_255_255/0.4)] focus-visible:outline-offset-4"
         >
           <PlusIcon className="size-6 shrink-0" />
           {children}

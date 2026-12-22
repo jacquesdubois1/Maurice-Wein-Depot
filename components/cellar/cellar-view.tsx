@@ -111,10 +111,10 @@ export function CellarView({
                 type="button"
                 aria-pressed={item.active}
                 onClick={() => set(item.change)}
-                className={`min-h-12 select-none rounded-full border px-4 py-2 font-medium transition-colors ${
+                className={`press min-h-12 select-none rounded-full border px-4 py-2 font-medium ${
                   item.active
-                    ? "border-ink bg-ink text-white active:bg-ink-soft"
-                    : "border-line-strong bg-surface text-ink active:bg-raised"
+                    ? "red-glass border-action text-white [--press-light:rgb(255_255_255/0.4)]"
+                    : "clear-glass border-line-strong text-ink"
                 }`}
               >
                 {item.label}

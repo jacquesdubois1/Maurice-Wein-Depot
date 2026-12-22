@@ -256,7 +256,7 @@ export function StockPanel({ wineId, rows }: { wineId: string; rows: StockPanelR
           <div className="mx-auto max-w-xl px-safe-4">
             <div
               role="status"
-              className="pointer-events-auto flex items-center gap-3 rounded-xl bg-ink p-2 text-white shadow-float"
+              className="pointer-events-auto flex items-center gap-3 rounded-[2rem] bg-ink p-2 text-white shadow-float"
             >
               {/* Der Ort steht nur da, wo er neben dem Knopf Platz hat. Vorgelesen wird er immer. */}
               <p className="min-w-0 flex-1 px-2">
@@ -266,7 +266,7 @@ export function StockPanel({ wineId, rows }: { wineId: string; rows: StockPanelR
               <button
                 type="button"
                 onClick={undoRemoval}
-                className="flex min-h-12 shrink-0 select-none items-center justify-center rounded-xl border border-white px-4 font-medium transition-colors active:bg-ink-soft focus-visible:outline-white"
+                className="press flex min-h-12 shrink-0 select-none items-center justify-center rounded-full border border-white px-4 font-medium [--press-light:rgb(255_255_255/0.4)] focus-visible:outline-white"
               >
                 Rückgängig
               </button>

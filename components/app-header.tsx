@@ -3,11 +3,11 @@ import Link from "next/link";
 
 import wordmark from "@/components/brand/wordmark.svg";
 
-/** Rotes Band mit dem Logo – neben dem aktiven Tab die einzige rote Stelle im Rahmen. */
+/** Rotes Band mit dem Logo. */
 export function AppHeader() {
   return (
     // Im Querformat (short:) rollt die Kopfzeile mit dem Inhalt weg – der Platz ist knapp.
-    <header className="sticky top-0 z-20 bg-brand pt-[env(safe-area-inset-top)] select-none short:static">
+    <header className="sticky top-0 z-20 red-field pt-[env(safe-area-inset-top)] select-none short:static">
       <div className="mx-auto flex h-16 max-w-xl items-center justify-center px-safe-4 short:h-14">
         <Link
           href="/"

@@ -155,7 +155,7 @@ console.log("Ohne Anmeldung");
   check("Name, eigenständige Anzeige, Start im Keller",
     manifest.name === "Maurice Wein-Depot" && manifest.short_name === "Wein-Depot" && manifest.display === "standalone" && manifest.start_url === "/",
     JSON.stringify(manifest).slice(0, 200));
-  check("Farben der App: Rot oben, Papier beim Start", manifest.theme_color === "#d5111d" && manifest.background_color === "#faf7f2");
+  check("Farben der App: Rot oben, Papier beim Start", manifest.theme_color === "#f40009" && manifest.background_color === "#faf7f2");
   for (const icon of manifest.icons ?? []) {
     const response = await guest.request.get(`${BASE}${icon.src}`);
     const size = await guestPage.evaluate(async (src) => {
@@ -175,7 +175,7 @@ console.log("Ohne Anmeldung");
     theme: document.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
     title: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute("content"),
   }));
-  check("Die Seite verweist auf Manifest und iPhone-Icon", head.manifest === "/manifest.webmanifest" && Boolean(head.apple) && head.theme === "#d5111d" && head.title === "Wein-Depot", JSON.stringify(head));
+  check("Die Seite verweist auf Manifest und iPhone-Icon", head.manifest === "/manifest.webmanifest" && Boolean(head.apple) && head.theme === "#f40009" && head.title === "Wein-Depot", JSON.stringify(head));
   const apple = await guest.request.get(`${BASE}${head.apple}`);
   check("Das iPhone-Icon lädt ohne Login", apple.status() === 200 && apple.headers()["content-type"] === "image/png", String(apple.status()));
   const worker = await guest.request.get(`${BASE}/sw.js`);
@@ -432,7 +432,24 @@ console.log("Einstellungen: Schriftgrösse");
   await shot("p6-13-keller-gross");
   await openSettings();
   check("Die Einstellungen zeigen «Gross» als gewählt", await choice("Gross").locator("input").isChecked());
-  await choice("Klein").click();
+  {
+    const slider = page.locator("[role=radiogroup] > div > span[aria-hidden]").filter({ visible: true }).first();
+    const over = async (name) => {
+      const [a, b] = [await slider.boundingBox(), await choice(name).boundingBox()];
+      return Math.abs(a.x + a.width / 2 - (b.x + b.width / 2)) < 2;
+    };
+    await choice("Klein").click();
+    check("Die rote Fläche gleitet zum gewählten Feld", await eventually(() => over("Klein")));
+    const target = await button("Lagerort hinzufügen").elementHandle();
+    await target.scrollIntoViewIfNeeded();
+    const box = await target.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + 8);
+    await page.mouse.down();
+    check("Gedrückt gibt der Knopf nach", await eventually(() => target.evaluate((el) => getComputedStyle(el).scale === "0.96")));
+    await page.mouse.move(2, 2);
+    await page.mouse.up();
+    check("Losgelassen steht er wieder normal da", await eventually(() => target.evaluate((el) => ["1", "none"].includes(getComputedStyle(el).scale))));
+  }
   check("«Klein» wirkt sofort und bleibt gespeichert", (await eventually(async () => (await rootPx()) === 14)) && (await page.evaluate((key) => window.localStorage.getItem(key), SIZE_KEY)) === "klein", String(await rootPx()));
   await checkRules(page, "Einstellungen in «Klein»");
   check("Eingabefelder bleiben über 16 px (sonst zoomt das iPhone hinein)", (await page.evaluate(() => { const probe = document.createElement("p"); probe.className = "text-lg"; document.body.append(probe); const size = parseFloat(getComputedStyle(probe).fontSize); probe.remove(); return size; })) >= 16);

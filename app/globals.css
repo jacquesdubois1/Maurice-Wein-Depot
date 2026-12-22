@@ -14,20 +14,23 @@
  * - Farbpaare sind auf Kontrast geprüft (Werte in Klammern).
  */
 @theme {
-  /* Marke: Rot aus dem Logo. Es steht nur im Band oben (Kopfzeile, Login) und
-     markiert den aktiven Tab – sonst nirgends. Weiss darauf: 5.35:1 */
-  --color-brand: #d5111d;
-  /* Dunkleres Rot für Schrift auf hellem Grund: 7.5:1 auf Weiss, 6.4:1 auf der Stufe */
-  --color-brand-strong: #aa0e18;
+  /* Marke: leuchtendes Rot (Wunsch des Auftraggebers, 22.12.2026). Es steht im Band oben
+     und auf der Anmeldung, nur mit dem Logo darauf. Weiss darauf: 4.33:1 – zu wenig für
+     Schrift, darum haben Knöpfe ihr eigenes, etwas tieferes Rot. */
+  --color-brand: #f40009;
+  /* Rot heisst: antippbar oder gewählt (Hauptknopf, gewähltes Feld). Weiss darauf: 4.8:1 */
+  --color-action: #e60008;
+  /* Dunkles Rot: aktiver Tab, Hauptknopf beschäftigt. 8.2:1 auf Weiss, 7:1 auf der Stufe */
+  --color-brand-strong: #a30007;
 
   /* Eine neutrale Reihe, warm getönt wie Etikettenpapier und Tinte. */
   --color-paper: #faf7f2;
   --color-surface: #ffffff;
   /* Kleine Stufe für Gedrücktes und Ausgewähltes */
   --color-raised: #f1ece4;
-  /* Text und Hauptknopf: 16:1 auf Papier, Weiss darauf 17:1 */
+  /* Text: 16:1 auf Papier. Weiss darauf 17:1 (Hinweis «Rückgängig», «Keine Verbindung») */
   --color-ink: #1f1a17;
-  /* Hauptknopf gedrückt oder beschäftigt. Weiss darauf: 12.5:1 */
+  /* Dasselbe gedrückt. Weiss darauf: 12.5:1 */
   --color-ink-soft: #3a322d;
   /* Nebentext und Symbole: 7.6:1 auf Weiss, 7.1:1 auf Papier, 6.5:1 auf der Stufe */
   --color-ink-muted: #5b524c;
@@ -66,6 +69,18 @@
   /* Für das eine Element, das über dem Inhalt schwebt: «Wein erfassen» im Keller */
   --shadow-float: 0 4px 12px rgb(31 26 23 / 0.22);
 
+  /* Federnde Kurve: die gleitende Fläche der Auswahl, das Symbol des neuen Tabs */
+  --ease-spring: cubic-bezier(0.3, 1.35, 0.5, 1);
+  --animate-pop: pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+  @keyframes pop {
+    from {
+      transform: scale(0.7);
+    }
+    to {
+      transform: scale(1);
+    }
+  }
+
   /* Eine Kurve für alle Übergänge, kurz für Rückmeldungen. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
@@ -103,6 +118,87 @@
 @utility px-safe-* {
   padding-left: max(--spacing(--value(integer)), env(safe-area-inset-left));
   padding-right: max(--spacing(--value(integer)), env(safe-area-inset-right));
+}
+
+/* Rotes Feld mit hellem Schein in der Mitte: Band oben, Anmeldung. Am Rand bleibt es
+   genau `brand`, damit es an die Statusleiste des Handys anschliesst (theme-color). */
+@utility red-field {
+  background-color: var(--color-brand);
+  background-image: radial-gradient(60% 50% at 50% 50%, #ff2a20, rgb(255 42 32 / 0));
+}
+
+/* Hauptknopf und Gewähltes: rotes Glas – oben eine Lichtkante, unten eine Spur tiefer.
+   Weiss auf der hellsten Stelle: 4.5:1 */
+@utility red-glass {
+  background-color: var(--color-action);
+  background-image: linear-gradient(#ee0009, #dc0008);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 6px 16px rgb(163 0 7 / 0.26);
+}
+
+/* Nebenknöpfe: helles Glas. Der kräftige Rand (`border-line-strong`) bleibt wegen des Kontrasts. */
+@utility clear-glass {
+  background-color: var(--color-surface);
+  background-image: linear-gradient(#fff, rgb(241 236 228 / 0.75));
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 4px 12px rgb(31 26 23 / 0.08);
+}
+
+/*
+ * Antippen: Der Knopf gibt nach, beim Loslassen läuft ein Lichtkreis über das Glas.
+ * Der Kreis liegt in Ruhe gross und unsichtbar da; gedrückt springt er ohne Übergang
+ * auf null, losgelassen wächst er zurück und verblasst. So ist er auch nach einem
+ * ganz kurzen Tipp zu sehen. Ohne Bewegung («Bewegung reduzieren») wird die Fläche
+ * nur kurz heller.
+ */
+@utility press {
+  position: relative;
+  overflow: hidden;
+  transition:
+    scale 0.2s var(--ease-out),
+    background-color 0.15s var(--ease-out),
+    border-color 0.15s var(--ease-out),
+    color var(--press-color-time, 0.15s) var(--ease-out);
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    translate: -50% -50%;
+    scale: 1.3;
+    opacity: 0;
+    background: var(--press-light, rgb(244 0 9 / 0.22));
+    pointer-events: none;
+    transition:
+      scale 0.5s var(--ease-out),
+      opacity 0.6s ease-out;
+  }
+
+  &:active:not(:disabled) {
+    scale: 0.96;
+  }
+
+  &:active:not(:disabled)::after {
+    scale: 0;
+    opacity: 1;
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled) {
+      scale: 1;
+    }
+    &::after,
+    &:active:not(:disabled)::after {
+      scale: 1.3;
+    }
+  }
 }
 
 @layer base {

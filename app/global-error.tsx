@@ -44,12 +44,12 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
             minHeight: 56,
             padding: "8px 20px",
             border: 0,
-            borderRadius: 12,
+            borderRadius: 28,
             font: "inherit",
             fontSize: 20,
             fontWeight: 500,
             color: "#ffffff",
-            background: "#1f1a17",
+            background: "#e60008",
           }}
         >
           Nochmals versuchen

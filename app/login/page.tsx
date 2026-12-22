@@ -15,7 +15,7 @@ export default function LoginPage() {
         kein leerer Rest unter dem Knopf, die Felder liegen in Reichweite des Daumens.
         Querformat (short:): schmales Band, damit die Felder ohne Rollen zu sehen sind.
       */}
-      <div className="flex flex-1 items-center justify-center bg-brand px-safe-6 pt-[calc(env(safe-area-inset-top)+2rem)] pb-8 select-none short:flex-none short:pt-[calc(env(safe-area-inset-top)+1rem)] short:pb-4">
+      <div className="flex flex-1 items-center justify-center red-field px-safe-6 pt-[calc(env(safe-area-inset-top)+2rem)] pb-8 select-none short:flex-none short:pt-[calc(env(safe-area-inset-top)+1rem)] short:pb-4">
         <Image
           src={wordmark}
           alt="Maurice Wein-Depot"
