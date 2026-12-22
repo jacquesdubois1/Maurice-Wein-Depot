@@ -48,6 +48,8 @@ export function useLabelScan(options: {
   savedPath: string;
   onPhoto: (path: string) => void;
   onWine: (wine: ScannedWine) => void;
+  /** Meldungen, wenn etwas nicht klappt; ohne Angabe die des Formulars. */
+  messages?: typeof SCAN_MESSAGES;
 }) {
   const [state, setState] = useState<ScanState>({ phase: "idle" });
   const [note, setNote] = useState<ScanNote | null>(null);
@@ -103,12 +105,12 @@ export function useLabelScan(options: {
       if (!response.ok) {
         const again = response.reason === "timeout" || response.reason === "unreachable" || response.reason === "failed";
         setState({ phase: "idle" });
-        setNote({ tone: "error", text: SCAN_MESSAGES[response.reason], retry: again ? "scan" : undefined });
+        setNote({ tone: "error", text: (latest.current.messages ?? SCAN_MESSAGES)[response.reason], retry: again ? "scan" : undefined });
         return;
       }
       if (response.wines.length === 0) {
         setState({ phase: "idle" });
-        setNote({ tone: "info", text: SCAN_MESSAGES.nothing });
+        setNote({ tone: "info", text: (latest.current.messages ?? SCAN_MESSAGES).nothing });
         return;
       }
       if (response.wines.length === 1) {
@@ -135,7 +137,7 @@ export function useLabelScan(options: {
       if (current.stale()) return;
       if (!prepared) {
         setState({ phase: "idle" });
-        setNote({ tone: "error", text: SCAN_MESSAGES.photo });
+        setNote({ tone: "error", text: (latest.current.messages ?? SCAN_MESSAGES).photo });
         return;
       }
 
@@ -154,7 +156,7 @@ export function useLabelScan(options: {
       if (!uploaded || !target) {
         waiting.current = file;
         setState({ phase: "idle" });
-        setNote({ tone: "error", text: SCAN_MESSAGES.upload, retry: "upload" });
+        setNote({ tone: "error", text: (latest.current.messages ?? SCAN_MESSAGES).upload, retry: "upload" });
         return;
       }
 

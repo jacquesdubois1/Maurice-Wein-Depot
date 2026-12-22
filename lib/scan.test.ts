@@ -3,6 +3,7 @@ import {
   AI_FAILURES,
   INFO_MESSAGES,
   MAX_SCANNED_WINES,
+  FINDER_SCAN_MESSAGES,
   SCAN_MESSAGES,
   applyScan,
   readInfo,
@@ -348,6 +349,15 @@ describe("Meldungen zum Scan", () => {
       expect(message).not.toMatch(/[!ß]/);
       // Jede Meldung sagt, wie es weitergeht (SPEC §6: nie blockieren).
       expect(message).toMatch(/von Hand/);
+    }
+  });
+});
+
+describe("Meldungen zum Scan im Glas-Finder", () => {
+  it("führen immer zum Eintippen, ohne Ausrufezeichen und ohne Eszett", () => {
+    for (const key of [...AI_FAILURES, "nothing", "upload"] as const) {
+      expect(FINDER_SCAN_MESSAGES[key]).not.toMatch(/[!ß]/);
+      expect(FINDER_SCAN_MESSAGES[key]).toMatch(/tippe/);
     }
   });
 });

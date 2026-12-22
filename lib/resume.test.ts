@@ -36,6 +36,7 @@ describe("Schriftgrösse", () => {
     expect(readTextSize("")).toBe("normal");
     expect(readTextSize("riesig")).toBe("normal");
     expect(readTextSize("gross")).toBe("gross");
+    expect(readTextSize("klein")).toBe("klein");
   });
 
   it("Das Skript liest denselben Schlüssel und kommt ohne Anführungszeichen-Fallen aus", () => {

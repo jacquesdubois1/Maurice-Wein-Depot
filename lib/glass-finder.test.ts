@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_QUERY, cleanQuery, entriesByGlass, findGlasses, glassWithoutColor, hitLine, rememberedAnswer } from "./glass-finder";
+import { MAX_QUERY, cleanQuery, entriesByGlass, findGlasses, glassForLabel, glassWithoutColor, hitLine, rememberedAnswer } from "./glass-finder";
 import { RIEDEL_LIST, recommendGlass, type GlassRule } from "./glasses";
 
 const rule = (input: Partial<GlassRule> & Pick<GlassRule, "key" | "glass">): GlassRule => ({
@@ -172,5 +172,29 @@ describe("Glas-Finder: Anzeige und gemerkte Antworten", () => {
   it("eine gemerkte Antwort für Schaumwein zählt im Glas-Finder nicht", () => {
     const rules = [rule({ key: "humagne rouge", glass: "chardonnay", source: "ki", sparkling: true })];
     expect(rememberedAnswer("Humagne Rouge", "rot", rules)).toBeNull();
+  });
+});
+
+describe("Glas zu einem fotografierten Etikett", () => {
+  it("steht der Wein auf Riedels Liste, ist das Glas sofort da", () => {
+    expect(glassForLabel({ name: "Barolo Riserva", appellation: "Barolo", color: "rot" }, [])).toEqual({
+      next: "done",
+      glass: { glass: "pinot_noir", source: "riedel_liste", match: "Barolo", reason: null },
+    });
+  });
+
+  it("ohne Farbe entscheidet eine eindeutige Appellation, sonst wird nach der Farbe gefragt", () => {
+    expect(glassForLabel({ name: "Barolo", color: null }, [])).toMatchObject({ next: "done", glass: { glass: "pinot_noir" } });
+    expect(glassForLabel({ name: "Hauswein", color: null }, [])).toEqual({ next: "color" });
+    expect(glassForLabel({ name: "Bordeaux", color: null }, [])).toEqual({ next: "color" });
+  });
+
+  it("steht er nirgends, wird die KI gefragt – mit gemerkter Regel nicht mehr", () => {
+    const wine = { name: "Cornalin", grapes: ["Cornalin"], color: "rot" as const };
+    expect(glassForLabel(wine, [])).toEqual({ next: "ask", color: "rot" });
+    expect(glassForLabel(wine, [rule({ key: "cornalin", glass: "syrah_shiraz", source: "ki" })])).toMatchObject({
+      next: "done",
+      glass: { glass: "syrah_shiraz", source: "ki" },
+    });
   });
 });

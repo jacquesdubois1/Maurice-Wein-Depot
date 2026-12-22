@@ -6,9 +6,11 @@ import { unstable_rethrow } from "next/navigation";
 import { chooseGlass } from "@/lib/ai";
 import { ServiceUnreachableError, requireUser } from "@/lib/auth";
 import { MIN_QUERY, cleanQuery, rememberedAnswer, type FinderHit } from "@/lib/glass-finder";
+import { aiRule } from "@/lib/glass-ai";
 import { syncGlasses } from "@/lib/glass-sync";
-import { normalizeTerm, standardGlass, type GlassKey, type GlassRule, type WineColor } from "@/lib/glasses";
-import type { AiFailure } from "@/lib/scan";
+import { normalizeTerm, recommendGlass, standardGlass, type GlassRecommendation, type GlassKey, type GlassRule, type WineColor } from "@/lib/glasses";
+import { zurichYear } from "@/lib/drinking";
+import { readScanResponse, type AiFailure } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 import { withRule } from "@/lib/wine-glass";
 import { getGlassRules } from "@/lib/wines";
@@ -73,4 +75,67 @@ export async function findSimilarGlass(input: { query: string; color: string }):
   }
   if (stored) refresh();
   return { ok: true, hit };
+}
+
+/** Wie `SimilarGlassResult`, für einen fotografierten Wein. */
+export type LabelGlassResult =
+  | { ok: true; glass: GlassRecommendation }
+  | { ok: false; reason: AiFailure; glass: GlassKey };
+
+/**
+ * Glas-Finder mit Foto: das ähnlichste Glas für einen Wein, dessen Etikett eben gelesen
+ * wurde und der nicht auf Riedels Liste steht. Gemerkt wird wie beim Erfassen für die
+ * Hauptrebsorte bzw. die Appellation. Der Wein selbst wird nirgends gespeichert.
+ */
+export async function findGlassForLabel(input: { wine: unknown; color: string }): Promise<LabelGlassResult> {
+  const color = COLORS.find((candidate) => candidate === input?.color) ?? "rot";
+  let fallback = standardGlass({ color });
+  let stored = false;
+  let glass: GlassRecommendation;
+  try {
+    await requireUser();
+    // Der Browser schickt zurück, was /api/scan gelesen hat: Es wird nochmals geprüft.
+    const read = readScanResponse({ ok: true, wines: [input?.wine] }, { currentYear: zurichYear() });
+    const scanned = read.ok ? read.wines[0] : undefined;
+    if (!scanned) return { ok: false, reason: "failed", glass: fallback };
+    const wine = {
+      producer: scanned.producer,
+      name: scanned.name,
+      vintage: scanned.vintage,
+      country: scanned.country,
+      region: scanned.region,
+      appellation: scanned.appellation,
+      grapes: scanned.grapes,
+      color,
+      sparkling: scanned.sparkling,
+      sweet: scanned.sweet,
+      oaked: scanned.oaked,
+    };
+    fallback = standardGlass(wine);
+
+    const rules = await getGlassRules();
+    const known = recommendGlass(wine, rules);
+    if (known.source !== "standard") return { ok: true, glass: known };
+
+    const answer = await chooseGlass(wine);
+    if (!answer.ok) return { ok: false, reason: answer.reason, glass: fallback };
+    glass = { glass: answer.value.glass, source: "ki", match: answer.value.matchedEntry, reason: answer.value.reason };
+
+    const rule = aiRule(wine, answer.value);
+    if (rule) {
+      const supabase = await createClient();
+      const { error } = await supabase.from("glass_rules").upsert(rule, { onConflict: "user_id,key_type,key,color,sparkling,sweet" });
+      if (error) console.error("Antwort der KI nicht gemerkt:", error.message);
+      else {
+        stored = true;
+        await syncGlasses(supabase, withRule(rules, rule));
+      }
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    if (!(error instanceof ServiceUnreachableError)) console.error("Glas-Finder gescheitert:", error);
+    return { ok: false, reason: "unreachable", glass: fallback };
+  }
+  if (stored) refresh();
+  return { ok: true, glass };
 }

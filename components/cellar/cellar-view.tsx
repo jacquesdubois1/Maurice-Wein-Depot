@@ -16,6 +16,7 @@ import {
   filterCellar,
   filterSummary,
   isNarrowed,
+  quickFilters,
   stockLine,
   wineDrinkStatus,
   type CellarFilter,
@@ -65,7 +66,11 @@ export function CellarView({
   const withPhotos = useMemo(() => wines.some((wine) => wine.label_photo_path), [wines]);
   const headline = cellarHeadline(shown, filter, locations);
   const summary = filterSummary(filter, locations);
+  const quick = quickFilters(wines, filter, locations, year);
   const anythingSet = isNarrowed(filter) || filter.showEmpty;
+  // Gilt nur ein einziger der runden Knöpfe, löst ihn ein zweiter Tipp: Es braucht kein «zurücksetzen».
+  const oneTapAway =
+    !filtersOpen && shown.length > 0 && filter.search === "" && summary.length === 1 && quick.some((item) => item.active);
 
   const set = (change: Partial<CellarFilter>) => setChosen((current) => ({ ...current, ...change }));
 
@@ -97,6 +102,26 @@ export function CellarView({
             className="[&::-webkit-search-cancel-button]:hidden"
           />
         </form>
+
+        {quick.length > 0 ? (
+          <div role="group" aria-label="Schnell filtern" className="flex flex-wrap gap-2">
+            {quick.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                aria-pressed={item.active}
+                onClick={() => set(item.change)}
+                className={`min-h-12 select-none rounded-full border px-4 py-2 font-medium transition-colors ${
+                  item.active
+                    ? "border-ink bg-ink text-white active:bg-ink-soft"
+                    : "border-line-strong bg-surface text-ink active:bg-raised"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         <button
           type="button"
@@ -171,7 +196,7 @@ export function CellarView({
           </div>
         ) : null}
 
-        {anythingSet ? (
+        {anythingSet && !oneTapAway ? (
           <Button variant="secondary" className="w-full" onClick={() => setChosen(NO_FILTER)}>
             Suche und Filter zurücksetzen
           </Button>

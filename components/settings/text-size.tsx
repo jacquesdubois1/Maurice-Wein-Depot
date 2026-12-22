@@ -6,6 +6,7 @@ import { ChoiceGroup } from "@/components/ui/choice";
 import { TEXT_SIZE_KEY, readTextSize, type TextSize } from "@/lib/text-size";
 
 const OPTIONS: readonly { value: TextSize; label: string }[] = [
+  { value: "klein", label: "Klein" },
   { value: "normal", label: "Normal" },
   { value: "gross", label: "Gross" },
 ];
@@ -21,18 +22,18 @@ function subscribe(onChange: () => void) {
 const current = (): TextSize => readTextSize(document.documentElement.dataset.text);
 
 /**
- * Schriftgrösse für dieses Gerät: «Normal» oder «Gross». Wirkt sofort und bleibt im
+ * Schriftgrösse für dieses Gerät: «Klein», «Normal» oder «Gross». Wirkt sofort und bleibt im
  * Speicher des Browsers (lib/text-size.ts).
  */
 export function TextSizeChoice() {
   const size = useSyncExternalStore(subscribe, current, () => "normal" as const);
 
   function choose(next: TextSize) {
-    if (next === "gross") document.documentElement.dataset.text = "gross";
-    else delete document.documentElement.dataset.text;
+    if (next === "normal") delete document.documentElement.dataset.text;
+    else document.documentElement.dataset.text = next;
     try {
-      if (next === "gross") window.localStorage.setItem(TEXT_SIZE_KEY, next);
-      else window.localStorage.removeItem(TEXT_SIZE_KEY);
+      if (next === "normal") window.localStorage.removeItem(TEXT_SIZE_KEY);
+      else window.localStorage.setItem(TEXT_SIZE_KEY, next);
     } catch {
       // Privater Modus ohne Speicher: Die Wahl gilt dann bis zum Schliessen der Seite.
     }
@@ -43,7 +44,7 @@ export function TextSizeChoice() {
     <ChoiceGroup
       legend="Schriftgrösse"
       legendHidden
-      hint="Gilt nur auf diesem Gerät. «Gross» macht Schrift und Schaltflächen grösser."
+      hint="Gilt für Schrift und Schaltflächen, nur auf diesem Gerät"
       options={OPTIONS}
       value={size}
       onChange={choose}

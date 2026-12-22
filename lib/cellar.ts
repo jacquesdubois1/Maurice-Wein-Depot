@@ -2,7 +2,7 @@
 // Läuft im Browser – die Liste wird einmal geladen und dort gefiltert, ohne Wartezeit
 // beim Tippen.
 
-import { DRINK_STATUS_NAMES, drinkStatus, type DrinkStatus } from "@/lib/drinking";
+import { DRINK_STATUSES, DRINK_STATUS_NAMES, drinkStatus, type DrinkStatus } from "@/lib/drinking";
 import { GLASS_SHORT_NAMES, normalizeTerm, type GlassKey, type WineColor } from "@/lib/glasses";
 import { COLOR_NAMES, formatBottles, formatWines } from "@/lib/wine-text";
 
@@ -129,6 +129,64 @@ export function filterCellar(wines: readonly CellarWine[], filter: CellarFilter,
     const text = searchText(wine);
     return words.every((word) => text.includes(word));
   });
+}
+
+/** Ein Filter, der sich mit einem Tipp setzen und wieder lösen lässt. */
+export type QuickFilter = {
+  key: string;
+  label: string;
+  active: boolean;
+  /** Was sich mit dem Tipp ändert: setzen oder, wenn er schon gilt, lösen */
+  change: Partial<CellarFilter>;
+};
+
+const COLOR_ORDER: readonly WineColor[] = ["rot", "weiss", "rose"];
+
+/**
+ * Die gängigen Filter als runde Knöpfe unter der Suche: Farben, Lagerorte, Trinkreife. Es
+ * steht nur da, wovon es im Keller Flaschen gibt und was die Liste wirklich teilt – bei
+ * nur Rotweinen gibt es keinen Knopf «Rot». Ein gesetzter Filter bleibt immer sichtbar,
+ * damit er sich dort auch wieder lösen lässt.
+ */
+export function quickFilters(
+  wines: readonly CellarWine[],
+  filter: CellarFilter,
+  locations: readonly CellarLocation[],
+  year: number,
+): QuickFilter[] {
+  const full = wines.filter((wine) => bottleCount(wine) > 0);
+  const splits = (test: (wine: CellarWine) => boolean) => full.some(test) && !full.every(test);
+
+  const colors = COLOR_ORDER.filter((color) => filter.color === color || splits((wine) => wine.color === color));
+  const places = locations.filter(
+    ({ id }) => filter.locationId === id || (locations.length > 1 && full.some((wine) => bottleCount(wine, id) > 0)),
+  );
+  const drinks = DRINK_STATUSES.filter(
+    // «Noch lagern» sucht man selten: Es steht in der ausführlichen Auswahl.
+    (status) =>
+      filter.drink === status || (status !== "lagern" && splits((wine) => wineDrinkStatus(wine, year) === status)),
+  );
+
+  return [
+    ...colors.map((color) => ({
+      key: `farbe-${color}`,
+      label: COLOR_NAMES[color],
+      active: filter.color === color,
+      change: { color: filter.color === color ? ("" as const) : color },
+    })),
+    ...places.map(({ id, name }) => ({
+      key: `ort-${id}`,
+      label: name,
+      active: filter.locationId === id,
+      change: { locationId: filter.locationId === id ? "" : id },
+    })),
+    ...drinks.map((status) => ({
+      key: `reife-${status}`,
+      label: DRINK_STATUS_NAMES[status],
+      active: filter.drink === status,
+      change: { drink: filter.drink === status ? ("" as const) : status },
+    })),
+  ];
 }
 
 /** Ist ausser dem Schalter «Ausgetrunkene anzeigen» etwas eingestellt? */

@@ -9,7 +9,8 @@
 // Aufruf und Voraussetzungen: siehe README.md in diesem Ordner.
 import { readFileSync } from "node:fs";
 
-import { account, setAiCalls, sql, wipe } from "../local-supabase/local.mjs";
+import { account, setAiCalls, sql, storedPhotos, wipe } from "../local-supabase/local.mjs";
+import { BAROLO_LABEL, labelPhoto } from "./labels.mjs";
 import {
   BASE,
   PASSWORD,
@@ -37,6 +38,7 @@ const ai = {
     if (!response.ok) throw new Error(`Stellvertreter antwortet mit ${response.status}`);
   },
   reset: () => ai.call("/__reset"),
+  mode: (mode) => ai.call("/__mode", mode),
   log: async () => (await fetch(`${AI}/__log`)).json(),
   calls: async (kind) => (await ai.log()).filter((entry) => entry.kind === kind).length,
 };
@@ -192,18 +194,76 @@ check("Nach dem Login steuert der Service Worker die App", await eventually(() =
 // =======================================================================================
 console.log("Glas-Finder: Riedels Liste");
 await page.goto(`${BASE}/glas-finder`);
-await field("Welcher Wein?").waitFor();
+await button("Etikett fotografieren").waitFor();
 check("Tab «Glas-Finder» ist hervorgehoben", (await page.locator("nav a[aria-current=page]").textContent())?.trim() === "Glas-Finder");
-check("Kein Hinweis mehr auf eine spätere Phase", (await page.getByText(/Phase \d/).count()) === 0);
-check("Die sechs Gläser stehen zum Nachschlagen da", (await card("Pinot Noir").count()) === 1 && (await seen(page.getByRole("heading", { level: 3 })).count()) === 6);
-check("Beim Pinot-Noir-Glas steht Barolo", /Barolo/.test(await card("Pinot Noir").textContent()));
+check("Ruhig beim Öffnen: Foto zuerst, Suchfeld und Liste sind nicht im Weg", (await field("Welcher Wein?").count()) === 0 && (await seen(page.locator("section.shadow-card")).count()) === 0);
 await checkRules(page, "Glas-Finder leer");
 await shot("p6-01-glas-finder");
+await button("Deine sechs Gläser nachschlagen").click();
+check("Die sechs Gläser stehen zum Nachschlagen da", (await shows(card("Pinot Noir"))) && (await seen(page.locator("section.shadow-card")).count()) === 6);
+check("Beim Pinot-Noir-Glas steht Barolo", /Barolo/.test(await card("Pinot Noir").textContent()));
+await checkRules(page, "Glas-Finder mit offener Liste");
+await button("Deine sechs Gläser nachschlagen").click();
 
+console.log("Glas-Finder: Etikett fotografieren");
+{
+  const label = await labelPhoto(browser, BAROLO_LABEL);
+  const input = (source) => page.locator(`input[data-photo-input=${source}]`).last();
+  const glass = (name) => seen(page.getByRole("img", { name: `Glas ${name}`, exact: true }));
+  const winesBefore = (await db.from("wines").select("id")).data.length;
+  const cleared = () => eventually(() => storedPhotos(userId).length === 0);
+  const back = async () => { await button("Fertig").click(); await button("Etikett fotografieren").waitFor(); };
+
+  await ai.mode({ delayMs: 1200 });
+  await input("camera").setInputFiles(label);
+  check("Während des Lesens steht es da", await shows(words("Das Etikett wird gelesen …")));
+  await checkRules(page, "Glas-Finder liest das Etikett");
+  check("Foto → das passende Glas gross, mit Herkunft", (await shows(glass("Pinot Noir"), 15)) && (await words("Laut Riedel: passt zu Barolo").isVisible()) && (await words("Barolo Riserva 2016").isVisible()));
+  check("Dafür genügt eine Abfrage", (await ai.calls("scan")) === 1 && (await ai.calls("glass")) === 0);
+  check("Es wird nichts gespeichert: kein Wein, kein Foto", (await cleared()) && (await db.from("wines").select("id")).data.length === winesBefore, storedPhotos(userId).join(" "));
+  await checkRules(page, "Glas-Finder mit Glas nach dem Foto");
+  await shot("p6-18-glas-finder-foto");
+  await ai.mode({ delayMs: 0 });
+  await back();
+
+  await ai.mode({ scan: "many" });
+  await input("gallery").setInputFiles(label);
+  await shows(words("Welchen Wein meinst du?"));
+  await sleep(1);
+  await seen(page.getByRole("button", { name: /Cornalin/ })).click();
+  check("Nicht auf der Liste: Die KI nennt das ähnlichste Glas", (await shows(glass("Syrah / Shiraz"), 15)) && (await words("Nicht auf Riedels Liste. Am ähnlichsten: Syrah Alte Welt").isVisible()));
+  check("Die Antwort ist für die Rebsorte gemerkt", (await rules()).some((rule) => rule.key === "cornalin" && rule.source === "ki"), JSON.stringify(await rules()));
+  await back();
+
+  const blank = { producer: null, vintage: null, country: null, region: null, appellation: null, grapes: [], color: "unbekannt", sparkling: null, sweet: null, oaked: null, info: null };
+  await ai.mode({ scan: "ok", answers: { scan: { wines: [{ ...blank, name: "Hauswein" }] } } });
+  await input("camera").setInputFiles(label);
+  check("Farbe nicht zu erkennen: Die App fragt danach", await shows(page.getByText("Welche Farbe hat der Wein?"), 15));
+  await checkRules(page, "Glas-Finder fragt nach der Farbe");
+  setAiCalls(userId, 40);
+  await choice("Weiss").click();
+  check("Tageslimit erreicht: trotzdem ein Glas, ehrlich als Standard", (await shows(glass("Sauvignon Blanc"), 15)) && (await words("Standard-Empfehlung").isVisible()));
+  setAiCalls(userId, 0);
+  await back();
+
+  await ai.mode({ scan: "none" });
+  await input("camera").setInputFiles(label);
+  check("Kein Wein erkannt: Hinweis, und es geht weiter", (await shows(seen(page.getByText(/war kein Wein zu erkennen/)), 15)) && (await button("Wein eintippen").isVisible()));
+  await checkRules(page, "Glas-Finder ohne erkannten Wein");
+  await button("Wein eintippen").click();
+  check("Auch diese Fotos sind weggeräumt", await cleared(), storedPhotos(userId).join(" "));
+  await db.from("glass_rules").delete().not("id", "is", null);
+  await ai.reset();
+  await page.goto(`${BASE}/glas-finder`);
+  await button("Wein eintippen").click();
+  await field("Welcher Wein?").waitFor();
+}
+
+console.log("Glas-Finder: eintippen");
 await field("Welcher Wein?").fill("Barolo");
 check("«Barolo»: Empfehlung Pinot Noir, laut Riedel",
-  (await shows(card("Empfehlung"))) && /RIEDEL Performance Pinot Noir/.test(await card("Empfehlung").textContent()) && (await words("Laut Riedel: passt zu Barolo").isVisible()),
-  await card("Empfehlung").textContent().catch(() => "keine Karte"));
+  (await shows(seen(page.getByRole("img", { name: "Glas Pinot Noir", exact: true })))) && (await words("Laut Riedel: passt zu Barolo").isVisible()),
+  await page.getByRole("main").textContent());
 check("Steht der Wein auf der Liste, gibt es keinen Knopf für die KI", (await button("Ähnlichstes Glas suchen").count()) === 0);
 await checkRules(page, "Glas-Finder mit Treffer");
 await shot("p6-02-glas-finder-treffer");
@@ -229,7 +289,7 @@ await shot("p6-04-glas-finder-nicht-auf-liste");
 await choice("Rot").click();
 await button("Ähnlichstes Glas suchen").click();
 check("Die KI nennt das ähnlichste Glas, mit Herkunft der Empfehlung",
-  (await shows(words("Rotwein: nicht auf Riedels Liste. Am ähnlichsten: Syrah Alte Welt"), 15)) && /Syrah \/ Shiraz/.test(await card("Empfehlung").textContent()),
+  (await shows(words("Rotwein: nicht auf Riedels Liste. Am ähnlichsten: Syrah Alte Welt"), 15)) && (await seen(page.getByRole("img", { name: "Glas Syrah / Shiraz", exact: true })).isVisible()),
   await page.getByRole("main").textContent());
 check("Dafür wurde die KI genau einmal gefragt", (await ai.calls("glass")) === 1);
 check("Die Antwort ist gemerkt", (await rules()).some((rule) => rule.key === "humagne rouge" && rule.color === "rot" && rule.source === "ki" && rule.glass === "syrah_shiraz"), JSON.stringify(await rules()));
@@ -238,7 +298,7 @@ await checkRules(page, "Glas-Finder mit Antwort der KI");
 await shot("p6-05-glas-finder-ki");
 await field("Welcher Wein?").fill("");
 await field("Welcher Wein?").fill("humagne rouge");
-check("Dieselbe Suche fragt die KI nicht nochmals", (await shows(card("Empfehlung"))) && (await ai.calls("glass")) === 1);
+check("Dieselbe Suche fragt die KI nicht nochmals", (await shows(seen(page.getByRole("img", { name: "Glas Syrah / Shiraz", exact: true })))) && (await ai.calls("glass")) === 1);
 
 console.log("Glas-Finder: Tageslimit");
 setAiCalls(userId, 40);
@@ -372,6 +432,16 @@ console.log("Einstellungen: Schriftgrösse");
   await shot("p6-13-keller-gross");
   await openSettings();
   check("Die Einstellungen zeigen «Gross» als gewählt", await choice("Gross").locator("input").isChecked());
+  await choice("Klein").click();
+  check("«Klein» wirkt sofort und bleibt gespeichert", (await eventually(async () => (await rootPx()) === 14)) && (await page.evaluate((key) => window.localStorage.getItem(key), SIZE_KEY)) === "klein", String(await rootPx()));
+  await checkRules(page, "Einstellungen in «Klein»");
+  check("Eingabefelder bleiben über 16 px (sonst zoomt das iPhone hinein)", (await page.evaluate(() => { const probe = document.createElement("p"); probe.className = "text-lg"; document.body.append(probe); const size = parseFloat(getComputedStyle(probe).fontSize); probe.remove(); return size; })) >= 16);
+  await page.goto(`${BASE}/`);
+  await seen(page.getByRole("main").getByRole("listitem")).first().waitFor();
+  check("«Klein» gilt auch nach dem Neuladen", (await rootPx()) === 14);
+  await checkRules(page, "Keller in «Klein»");
+  await shot("p6-19-keller-klein");
+  await openSettings();
   await choice("Normal").click();
   check("Zurück auf «Normal»", (await eventually(async () => Math.abs((await rootPx()) - 16 * SCALE) < 0.01)) && (await page.evaluate((key) => window.localStorage.getItem(key), SIZE_KEY)) === null);
 }
@@ -422,6 +492,7 @@ console.log("Schmales Handy (320 px)");
   await checkRules(narrowPage, "Einstellungen bei 320 px");
   await screenshot(narrowPage, "p6-16-einstellungen-320");
   await narrowPage.goto(`${BASE}/glas-finder`);
+  await narrowPage.getByRole("button", { name: "Wein eintippen", exact: true }).click();
   await narrowPage.getByLabel("Welcher Wein?").fill("Bordeaux");
   await narrowPage.getByRole("heading", { name: "Es kommt auf den Wein an" }).waitFor();
   await checkRules(narrowPage, "Glas-Finder bei 320 px");

@@ -110,12 +110,15 @@ export function ScanProgress({
   phase,
   preview,
   scanning,
+  skipLabel = "Nicht warten und von Hand erfassen",
   onSkip,
 }: {
   phase: "uploading" | "reading";
   preview: string;
   /** Wird das Etikett danach gelesen (Erfassen) oder nur das Foto hochgeladen (Bearbeiten)? */
   scanning: boolean;
+  /** Der Knopf, während das Etikett gelesen wird */
+  skipLabel?: string;
   onSkip: () => void;
 }) {
   const settled = useSettled();
@@ -143,7 +146,7 @@ export function ScanProgress({
           if (settled(event)) onSkip();
         }}
       >
-        {reading ? "Nicht warten und von Hand erfassen" : "Abbrechen"}
+        {reading ? skipLabel : "Abbrechen"}
       </Button>
     </div>
   );

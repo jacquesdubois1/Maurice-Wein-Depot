@@ -65,7 +65,7 @@ const chrome = (page) =>
 
 const shot = screenshot;
 
-// Zeichnung über einem leeren Zustand (Flasche im Keller, Gläser im Glas-Finder).
+// Zeichnung über einem leeren Zustand (Flasche im Keller).
 // Next behält verlassene Seiten unsichtbar im Dokument: Gesucht wird nur, was zu sehen ist.
 const drawing = (page) =>
   page.evaluate(() => {
@@ -77,7 +77,6 @@ const drawing = (page) =>
     return {
       width: Math.round(box.width),
       height: Math.round(box.height),
-      glasses: svg.querySelectorAll("g").length,
       insideCard: box.width > 0 && box.left >= card.left && box.right <= card.right,
       titleInView: title.bottom <= document.querySelector("nav").getBoundingClientRect().top,
     };
@@ -228,6 +227,13 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     );
 
     // --- Filter ---
+    await button("Weiss").tap();
+    check(`${title} · Ein Tipp auf «Weiss» filtert`, await eventually(async () => (await cellarHeadline(page)) !== before && (await button("Weiss").getAttribute("aria-pressed")) === "true"), await cellarHeadline(page));
+    await checkRules(page, `${title} · Keller mit einem Tipp gefiltert`);
+    await snap("keller-schnellfilter");
+    await button("Weiss").tap();
+    check(`${title} · Der zweite Tipp löst den Filter`, await eventually(async () => (await cellarHeadline(page)) === before), await cellarHeadline(page));
+
     await button("Filter").tap();
     await field("Lagerort").selectOption({ label: "Bern" });
     const narrowed = await eventually(async () => / in Bern · /.test(await cellarHeadline(page)));
@@ -623,15 +629,29 @@ for (const phone of PHONES) {
       if (tab === "Keller") await cellarReady(page);
       if (tab === "Einstellungen") await page.getByText(EMAIL).waitFor();
       await checkRules(page, `${title} · ${tab}`);
-      if (tab === "Keller" || tab === "Glas-Finder") {
+      if (tab === "Glas-Finder") {
+        // Ruhig beim Öffnen: ein Hauptknopf, Riedels Liste zugeklappt.
+        const photo = await position(seen(page.getByRole("button", { name: "Etikett fotografieren", exact: true })));
+        check(`${title} · Glas-Finder: «Etikett fotografieren» ist ohne Rollen zu sehen, die Liste ist zu`,
+          photo.free && (await seen(page.locator("main section")).count()) === 0, JSON.stringify(photo));
+        const list = seen(page.getByRole("button", { name: "Deine sechs Gläser nachschlagen", exact: true }));
+        await list.tap();
+        const shelf = seen(page.getByRole("img", { name: /^Deine sechs Gläser/ }));
+        await shelf.waitFor();
+        const box = await shelf.boundingBox();
+        check(`${title} · Glas-Finder: sechs Gläser im Regal passen auf den Bildschirm`,
+          (await shelf.locator("g").count()) === 6 && box.x >= 0 && box.x + box.width <= page.viewportSize().width, JSON.stringify(box));
+        await checkRules(page, `${title} · Glas-Finder mit offener Liste`);
+        await list.tap();
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      }
+      if (tab === "Keller") {
         // Im Hochformat steht auch die Zeile unter der Zeichnung ohne Rollen im Bild.
         const picture = await drawing(page);
         const fits = Boolean(picture) && picture.insideCard && (turned || picture.titleInView);
         check(
-          tab === "Keller"
-            ? `${title} · Keller: Flasche im Regal passt in die Karte`
-            : `${title} · Glas-Finder: sechs Gläser im Regal, passen in die Karte`,
-          fits && (tab === "Keller" || picture.glasses === 6),
+          `${title} · Keller: Flasche im Regal passt in die Karte`,
+          fits,
           JSON.stringify(picture),
         );
       }
@@ -677,6 +697,7 @@ for (const phone of PHONES) {
     await visibleButton("Abbrechen").tap();
 
     await page.goto(`${BASE}/glas-finder`);
+    await visibleButton("Wein eintippen").tap();
     await seen(page.getByLabel("Welcher Wein?", { exact: true })).fill("Bordeaux");
     await seen(page.getByRole("heading", { name: "Es kommt auf den Wein an" })).waitFor();
     await checkRules(page, `${title} · Glas-Finder mit Treffern`);

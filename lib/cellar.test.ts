@@ -7,6 +7,7 @@ import {
   filterCellar,
   filterSummary,
   isNarrowed,
+  quickFilters,
   searchWords,
   sortCellar,
   stockLine,
@@ -287,5 +288,34 @@ describe("Trinkreife im Keller (SPEC §8)", () => {
   it("zählt als eingestellter Filter und steht auf dem Knopf", () => {
     expect(isNarrowed({ ...NO_FILTER, drink: "reif" })).toBe(true);
     expect(filterSummary({ ...NO_FILTER, drink: "bald" }, LOCATIONS)).toEqual(["Bald trinken"]);
+  });
+});
+
+describe("Filter mit einem Tipp", () => {
+  const red = wine({ id: "a", name: "A", info_drink_from: 2020, info_drink_until: 2040, stock: [{ locationId: UETIKON.id, count: 1 }] });
+  const white = wine({ id: "b", name: "B", color: "weiss", stock: [{ locationId: BERN.id, count: 2 }] });
+  const emptyRose = wine({ id: "c", name: "C", color: "rose", stock: [{ locationId: BERN.id, count: 0 }] });
+  const labels = (wines: CellarWine[], filter = NO_FILTER) => quickFilters(wines, filter, LOCATIONS, 2026).map((item) => item.label);
+
+  it("zeigt nur, wovon Flaschen da sind", () => {
+    expect(labels([red, white, emptyRose])).toEqual(["Rot", "Weiss", "Uetikon", "Bern", "Trinkreif"]);
+  });
+
+  it("lässt weg, was die Liste nicht teilt", () => {
+    expect(labels([red])).toEqual(["Uetikon"]);
+    expect(labels([])).toEqual([]);
+  });
+
+  it("ein Tipp setzt, der nächste löst, ein anderer aus derselben Gruppe ersetzt", () => {
+    const find = (filter: typeof NO_FILTER, label: string) =>
+      quickFilters([red, white], filter, LOCATIONS, 2026).find((item) => item.label === label);
+    const withRed = { ...NO_FILTER, ...find(NO_FILTER, "Rot")?.change };
+    expect(withRed.color).toBe("rot");
+    expect(find(withRed, "Rot")).toMatchObject({ active: true, change: { color: "" } });
+    expect({ ...withRed, ...find(withRed, "Weiss")?.change }.color).toBe("weiss");
+  });
+
+  it("ein gesetzter Filter bleibt sichtbar, auch wenn nichts mehr dazu passt", () => {
+    expect(labels([red], { ...NO_FILTER, color: "rose" })).toContain("Rosé");
   });
 });

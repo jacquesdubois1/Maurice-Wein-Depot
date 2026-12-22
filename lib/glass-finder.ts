@@ -10,6 +10,7 @@ import {
   findRule,
   matchRiedelList,
   normalizeTerm,
+  recommendGlass,
   type GlassKey,
   type GlassRecommendation,
   type GlassRule,
@@ -165,6 +166,26 @@ export function glassWithoutColor(
   }
   if (found.length === 0 || found.some((item) => item.glass !== found[0].glass)) return null;
   return found[0];
+}
+
+/** Was vom Etikett für die Wahl des Glases zählt. */
+export type LabelWine = Omit<WineForGlass, "color"> & { color: WineColor | null };
+
+/**
+ * Das Glas zu einem fotografierten Wein, ohne die KI nochmals zu fragen. `color`: Ohne die
+ * Farbe lässt es sich nicht entscheiden. `ask`: Der Wein steht nirgends, die KI soll das
+ * ähnlichste Glas nennen.
+ */
+export function glassForLabel(
+  wine: LabelWine,
+  rules: readonly GlassRule[],
+): { next: "color" } | { next: "ask"; color: WineColor } | { next: "done"; glass: GlassRecommendation } {
+  if (!wine.color) {
+    const glass = glassWithoutColor(wine, rules);
+    return glass ? { next: "done", glass } : { next: "color" };
+  }
+  const glass = recommendGlass({ ...wine, color: wine.color }, rules);
+  return glass.source === "standard" ? { next: "ask", color: wine.color } : { next: "done", glass };
 }
 
 /** Riedels Liste zum Nachschlagen (SPEC §8): die Einträge jedes Glases nach dem Alphabet. */

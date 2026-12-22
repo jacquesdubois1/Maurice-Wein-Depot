@@ -277,6 +277,18 @@ export const SCAN_MESSAGES: Record<AiFailure | "nothing" | "upload", string> = {
     "Das Foto konnte nicht hochgeladen werden. Du kannst es nochmals versuchen oder die Angaben von Hand ausfüllen und das Foto später hinzufügen.",
 };
 
+/** Dasselbe für den Glas-Finder: Dort wird nichts gespeichert, der andere Weg ist das Eintippen. */
+export const FINDER_SCAN_MESSAGES: typeof SCAN_MESSAGES = {
+  limit: "Für heute sind die KI-Abfragen aufgebraucht. Morgen liest die App wieder Etiketten. Bis dahin kannst du den Wein eintippen.",
+  timeout: "Das Lesen des Etiketts hat zu lange gedauert. Versuche es nochmals oder tippe den Wein ein.",
+  unreachable: "Das Etikett konnte nicht gelesen werden, weil die Verbindung fehlt. Du kannst den Wein eintippen.",
+  failed: "Das Etikett konnte gerade nicht gelesen werden. Versuche es nochmals oder tippe den Wein ein.",
+  config: "Das Lesen von Etiketten ist noch nicht eingerichtet. Du kannst den Wein eintippen.",
+  photo: "Dieses Foto kann die App nicht lesen. Nimm ein neues Foto auf oder tippe den Wein ein.",
+  nothing: "Auf dem Foto war kein Wein zu erkennen. Geh näher ans Etikett oder tippe den Wein ein.",
+  upload: "Das Foto konnte nicht hochgeladen werden. Versuche es nochmals oder tippe den Wein ein.",
+};
+
 /** Meldungen zu «Wein-Info ergänzen» und «Neu erzeugen». */
 export const INFO_MESSAGES: Record<AiFailure | "nothing", string> = {
   limit:

@@ -128,6 +128,13 @@
     font-size: 100%;
   }
 
+  /* «Klein» (Einstellungen, Wunsch des Auftraggebers): Schrift rund 16 px, Antippbares ab
+     42 px. Eingabefelder bleiben mit 17.5 px über den 16 px, unter denen das iPhone beim
+     Antippen in die Seite hineinzoomt. */
+  html[data-text="klein"] {
+    font-size: 87.5%;
+  }
+
   @media (orientation: landscape) and (max-height: 30rem) {
     html {
       scroll-padding-top: 0.5rem;

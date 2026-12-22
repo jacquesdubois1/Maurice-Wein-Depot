@@ -1,196 +1,261 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useMemo, useState, useTransition, type FormEvent } from "react";
+import { startTransition, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { findSimilarGlass, type SimilarGlassResult } from "@/app/(app)/glas-finder/actions";
-import { SpinnerIcon } from "@/components/icons";
+import { findGlassForLabel, type LabelGlassResult } from "@/app/(app)/glas-finder/actions";
+import { discardPhoto } from "@/app/(app)/wein/actions";
+import { CameraIcon, ChevronDownIcon, PictureIcon, SpinnerIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
 import { ChoiceGroup } from "@/components/ui/choice";
-import { TextField } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
-import { GlassName } from "@/components/wine/glass-name";
-import { MIN_QUERY, cleanQuery, findGlasses, hitLine, type FinderHit } from "@/lib/glass-finder";
-import { normalizeTerm, standardGlass, type GlassKey, type GlassRule, type WineColor } from "@/lib/glasses";
-import type { AiFailure } from "@/lib/scan";
+import { PhotoButton, ScanChoice, ScanProgress } from "@/components/wine/scan-steps";
+import { useLabelScan } from "@/components/wine/use-label-scan";
+import { glassForLabel } from "@/lib/glass-finder";
+import {
+  describeGlassSource,
+  standardGlass,
+  type GlassKey,
+  type GlassRecommendation,
+  type GlassRule,
+  type WineColor,
+} from "@/lib/glasses";
+import { FINDER_SCAN_MESSAGES, scannedTitle, type AiFailure, type ScannedWine } from "@/lib/scan";
+import { useOnline } from "@/lib/use-online";
 
-const COLORS: readonly { value: WineColor; label: string }[] = [
-  { value: "rot", label: "Rot" },
-  { value: "weiss", label: "Weiss" },
-  { value: "rose", label: "Rosé" },
-];
+import { GlassAnswer } from "./glass-answer";
+import { COLORS, FAILURES, GlassSearch } from "./glass-search";
 
-/** Warum die KI nicht gefragt werden konnte – in normaler Sprache. */
-const FAILURES: Record<AiFailure, string> = {
-  limit: "Für heute sind die KI-Abfragen aufgebraucht. Morgen geht es wieder. Bis dahin gilt die Standard-Empfehlung.",
-  timeout: "Das hat zu lange gedauert. Bis es wieder klappt, gilt die Standard-Empfehlung.",
-  unreachable: "Die Verbindung fehlt. Bis sie wieder da ist, gilt die Standard-Empfehlung.",
-  failed: "Die Suche hat gerade nicht geklappt. Bis es wieder klappt, gilt die Standard-Empfehlung.",
-  config: "Die KI-Einschätzung ist noch nicht eingerichtet. Es gilt die Standard-Empfehlung.",
-  photo: "Die Suche hat gerade nicht geklappt. Bis es wieder klappt, gilt die Standard-Empfehlung.",
-};
-
-/** Eine Antwort gehört zum Suchtext und zur Farbe, für die sie geholt wurde. */
-type Asked = { key: string; color: WineColor; result: SimilarGlassResult };
+type View =
+  | { kind: "start" }
+  | { kind: "typing" }
+  /** Das Etikett verrät die Farbe nicht, und ohne sie lässt sich das Glas nicht wählen. */
+  | { kind: "color"; wine: ScannedWine }
+  /** Der Wein steht nicht auf Riedels Liste: Die KI sucht das ähnlichste Glas. */
+  | { kind: "asking"; wine: ScannedWine }
+  | {
+      kind: "result";
+      wine: ScannedWine;
+      color: WineColor | null;
+      glass: GlassKey;
+      line: string;
+      reason: string | null;
+      failure: AiFailure | null;
+    };
 
 /**
- * Glas-Finder (SPEC §8): Wein eintippen – Rebsorte, Region oder Name – und sehen, welches
- * der sechs Gläser passt. Gesucht wird beim Tippen im Browser, mit derselben Logik wie
- * beim Erfassen. Erst wenn Riedels Liste nichts hergibt, lässt sich die KI fragen.
+ * Glas-Finder: Etikett fotografieren und das eine passende Glas sehen (Wunsch des
+ * Auftraggebers, 22.12.2026). Eintippen geht weiterhin, als zweiter Weg. Riedels Liste
+ * (`children`) liegt zugeklappt darunter. Vom Foto bleibt nichts gespeichert.
  */
-export function GlassFinder({ rules }: { rules: GlassRule[] }) {
-  const [text, setText] = useState("");
-  const [color, setColor] = useState<WineColor | "">("");
-  const [colorMissing, setColorMissing] = useState(false);
-  const [asked, setAsked] = useState<Asked | null>(null);
-  const [pending, startTransition] = useTransition();
+export function GlassFinder({ rules, children }: { rules: GlassRule[]; children: ReactNode }) {
+  const online = useOnline();
+  const [view, setView] = useState<View>({ kind: "start" });
+  const [photoPath, setPhotoPath] = useState("");
 
-  const query = cleanQuery(text);
-  const key = normalizeTerm(query);
-  const searching = key.length >= MIN_QUERY;
-  const hits = useMemo(() => (searching ? findGlasses(query, rules) : []), [searching, query, rules]);
-  /** Steht der Wein auf Riedels Liste oder in einer eigenen Regel, braucht es die KI nicht. */
-  const settled = hits.some((hit) => hit.source !== "ki");
-  const answer = asked && asked.key === key && asked.color === color ? asked.result : null;
-  /** Für diese Farbe ist die Antwort schon gemerkt. */
-  const remembered = hits.some((hit) => hit.source === "ki" && hit.color === color);
+  const scan = useLabelScan({
+    scan: true,
+    photoPath,
+    savedPath: "",
+    messages: FINDER_SCAN_MESSAGES,
+    onPhoto: setPhotoPath,
+    onWine: (wine) => {
+      decide(wine);
+      // Das Foto hat seinen Dienst getan. Nach der Frage ans Glas, damit es sie nicht aufhält.
+      if (photoPath) void discardPhoto(photoPath).catch(() => {});
+      setPhotoPath("");
+    },
+  });
 
-  function closeKeyboard(event: FormEvent) {
-    event.preventDefault();
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  }
+  // Wer die Seite verlässt, bricht einen laufenden Scan ab; das Foto wird weggeräumt.
+  const { remove } = scan;
+  useLayoutEffect(() => () => remove(), [remove]);
 
-  function ask() {
-    if (color === "") {
-      setColorMissing(true);
-      return;
-    }
-    if (!navigator.onLine) {
-      setAsked({ key, color, result: { ok: false, reason: "unreachable", glass: offlineGlass(color) } });
-      return;
-    }
-    startTransition(async () => {
-      let result: SimilarGlassResult;
-      try {
-        result = await findSimilarGlass({ query, color });
-      } catch (thrown) {
-        unstable_rethrow(thrown);
-        result = { ok: false, reason: "unreachable", glass: offlineGlass(color) };
-      }
-      startTransition(() => setAsked({ key, color, result }));
+  function show(wine: ScannedWine, color: WineColor | null, glass: GlassRecommendation) {
+    setView({
+      kind: "result",
+      wine,
+      color,
+      glass: glass.glass,
+      line: describeGlassSource(glass.source, glass.match),
+      reason: glass.reason,
+      failure: null,
     });
   }
 
+  function decide(wine: ScannedWine) {
+    const answer = glassForLabel(wine, rules);
+    if (answer.next === "color") setView({ kind: "color", wine });
+    else if (answer.next === "ask") void ask(wine, answer.color);
+    else show(wine, wine.color, answer.glass);
+  }
+
+  async function ask(wine: ScannedWine, color: WineColor) {
+    setView({ kind: "asking", wine });
+    let result: LabelGlassResult;
+    try {
+      result = await findGlassForLabel({ wine, color });
+    } catch (thrown) {
+      unstable_rethrow(thrown);
+      result = { ok: false, reason: "unreachable", glass: standardGlass({ ...wine, color }) };
+    }
+    startTransition(() => {
+      if (result.ok) show(wine, color, result.glass);
+      else {
+        setView({
+          kind: "result",
+          wine,
+          color,
+          glass: result.glass,
+          line: describeGlassSource("standard"),
+          reason: null,
+          failure: result.reason,
+        });
+      }
+    });
+  }
+
+  function photograph(file: File) {
+    setView({ kind: "start" });
+    void scan.pick(file);
+  }
+
+  function type() {
+    remove();
+    setView({ kind: "typing" });
+  }
+
+  const { phase } = scan.state;
+  if (phase === "uploading" || phase === "reading") {
+    return <ScanProgress phase={phase} preview={scan.state.preview} scanning skipLabel="Abbrechen" onSkip={remove} />;
+  }
+  if (phase === "choosing") {
+    return <ScanChoice wines={scan.state.wines} onChoose={(wine) => (wine ? scan.choose(wine) : remove())} />;
+  }
+
+  switch (view.kind) {
+    case "typing":
+      return (
+        <div className="space-y-5">
+          <GlassSearch rules={rules} />
+          <Button key="back" variant="secondary" className="w-full" onClick={() => setView({ kind: "start" })}>
+            Zurück zum Foto
+          </Button>
+        </div>
+      );
+
+    case "color":
+      return (
+        <div className="space-y-5">
+          <WineLine wine={view.wine} />
+          <ChoiceGroup
+            legend="Welche Farbe hat der Wein?"
+            hint="Auf dem Etikett war sie nicht zu erkennen"
+            options={COLORS}
+            value=""
+            onChange={(color) => decide({ ...view.wine, color })}
+          />
+        </div>
+      );
+
+    case "asking":
+      return (
+        <div className="space-y-5">
+          <WineLine wine={view.wine} />
+          <p role="status" className="flex gap-3 text-xl font-medium">
+            <SpinnerIcon className="h-8 w-6 shrink-0" />
+            <span className="min-w-0">Das passende Glas wird gesucht …</span>
+          </p>
+        </div>
+      );
+
+    case "result":
+      return (
+        <div className="space-y-5">
+          <WineLine wine={view.wine} focus />
+          {view.failure ? <Notice>{FAILURES[view.failure]}</Notice> : null}
+          <GlassAnswer glass={view.glass} color={view.color} line={view.line} reason={view.reason} />
+          <div className="space-y-3">
+            <PhotoButton source="camera" variant="primary" onFile={photograph}>
+              <CameraIcon className="size-6" />
+              Nächstes Etikett fotografieren
+            </PhotoButton>
+            <Button variant="secondary" className="w-full" onClick={() => setView({ kind: "start" })}>
+              Fertig
+            </Button>
+          </div>
+        </div>
+      );
+
+    case "start":
+      return (
+        <div className="space-y-5">
+          <p className="text-ink-muted">Fotografiere das Etikett, und du siehst, welches Glas passt</p>
+          {!online ? (
+            <Notice>Dein Handy hat gerade keine Verbindung. Du kannst den Wein eintippen.</Notice>
+          ) : scan.note ? (
+            <Notice tone={scan.note.tone}>{scan.note.text}</Notice>
+          ) : null}
+          <div className="space-y-3">
+            {scan.note?.retry ? (
+              <Button variant="secondary" className="w-full" onClick={scan.retry}>
+                {scan.note.retry === "upload" ? "Nochmals hochladen" : "Etikett nochmals lesen"}
+              </Button>
+            ) : null}
+            <PhotoButton source="camera" variant="primary" onFile={photograph}>
+              <CameraIcon className="size-6" />
+              Etikett fotografieren
+            </PhotoButton>
+            <PhotoButton source="gallery" onFile={photograph}>
+              <PictureIcon className="size-6" />
+              Aus der Galerie wählen
+            </PhotoButton>
+            <Button variant="secondary" className="w-full" onClick={type}>
+              Wein eintippen
+            </Button>
+          </div>
+          <SixGlasses>{children}</SixGlasses>
+        </div>
+      );
+  }
+}
+
+/** Welcher Wein gelesen wurde – damit man sieht, ob die App den richtigen meint. */
+function WineLine({ wine, focus = false }: { wine: ScannedWine; focus?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    window.scrollTo(0, 0);
+    ref.current?.focus({ preventScroll: true });
+  }, [focus]);
+  const { title, detail } = scannedTitle(wine);
   return (
-    <div className="space-y-5">
-      <form role="search" onSubmit={closeKeyboard}>
-        <TextField
-          label="Welcher Wein?"
-          hint="Rebsorte, Region oder Name – zum Beispiel Barolo, Chasselas oder Rioja"
-          type="search"
-          enterKeyHint="search"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          className="[&::-webkit-search-cancel-button]:hidden"
-        />
-      </form>
-
-      <div aria-live="polite" className="space-y-5 empty:hidden">
-        {searching && hits.length > 0 ? (
-          <Card>
-            <CardTitle>{hits.length === 1 ? "Empfehlung" : "Es kommt auf den Wein an"}</CardTitle>
-            <ul className="divide-y divide-line">
-              {hits.map((hit) => (
-                <li key={`${hit.source}-${hit.glass}-${hit.match}-${hit.color}`} className="py-3 first:pt-1 last:pb-0">
-                  <Hit hit={hit} />
-                </li>
-              ))}
-            </ul>
-          </Card>
-        ) : null}
-
-        {searching && !settled ? (
-          <Card>
-            <CardTitle>{hits.length > 0 ? "Andere Farbe" : "Nicht auf Riedels Liste"}</CardTitle>
-            <p>
-              {hits.length > 0
-                ? "Für eine andere Farbe kannst du das ähnlichste Glas suchen lassen."
-                : `«${query}» steht nicht auf Riedels Liste. Die KI kann das ähnlichste Glas suchen.`}
-            </p>
-            <div className="mt-4 space-y-4">
-              <ChoiceGroup
-                legend="Farbe des Weins"
-                options={COLORS}
-                value={color}
-                onChange={(value) => {
-                  setColor(value);
-                  setColorMissing(false);
-                }}
-                disabled={pending}
-                error={colorMissing ? "Bitte wähle zuerst die Farbe." : null}
-              />
-              {/* Eine gemerkte Antwort steht schon oben bei den Treffern. */}
-              {answer && !remembered ? (
-                answer.ok ? (
-                  <div className="rounded-xl border border-line bg-raised px-4 py-3">
-                    <Hit hit={answer.hit} plain />
-                  </div>
-                ) : (
-                  <>
-                    <Notice>{FAILURES[answer.reason]}</Notice>
-                    <div className="rounded-xl border border-line bg-raised px-4 py-3">
-                      <GlassLine glass={answer.glass} />
-                      <p className="mt-1 text-ink-muted">Standard-Empfehlung</p>
-                    </div>
-                  </>
-                )
-              ) : null}
-              {remembered || answer?.ok ? null : (
-                <Button className="w-full" disabled={pending} onClick={ask}>
-                  {pending ? (
-                    <>
-                      <SpinnerIcon className="size-6" />
-                      Glas wird gesucht …
-                    </>
-                  ) : answer ? (
-                    "Nochmals versuchen"
-                  ) : (
-                    "Ähnlichstes Glas suchen"
-                  )}
-                </Button>
-              )}
-            </div>
-          </Card>
-        ) : null}
-      </div>
+    <div ref={ref} tabIndex={-1} className="outline-none">
+      <p className="text-xl font-medium">{title}</p>
+      {detail ? <p className="text-ink-muted">{detail}</p> : null}
     </div>
   );
 }
 
-/** Ohne Verbindung gilt derselbe Standard wie auf dem Server (SPEC §7). */
-const offlineGlass = (color: WineColor): GlassKey => standardGlass({ color });
-
-function GlassLine({ glass }: { glass: GlassKey }) {
+/** Riedels Liste zum Nachschlagen (SPEC §8), zugeklappt. */
+function SixGlasses({ children }: { children: ReactNode }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
   return (
-    <p className="text-xl font-medium">
-      <GlassName glass={glass} />
-    </p>
-  );
-}
-
-/** Ein Treffer: das Glas, darunter ehrlich, woher die Empfehlung kommt (SPEC §7). */
-function Hit({ hit, plain = false }: { hit: FinderHit; plain?: boolean }) {
-  return (
-    <>
-      <p className="text-xl font-medium">
-        <GlassName glass={hit.glass} />
-      </p>
-      <p className="mt-1 text-ink-muted">{plain ? hitLine({ ...hit, color: null }) : hitLine(hit)}</p>
-      {hit.reason ? <p className="mt-1">{hit.reason}</p> : null}
-    </>
+    <div className="border-t border-line pt-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((value) => !value)}
+        className="flex min-h-14 w-full select-none items-center justify-between gap-3 rounded-xl py-2 text-left text-lg font-medium text-ink transition-colors active:bg-raised"
+      >
+        <span className="min-w-0">Deine sechs Gläser nachschlagen</span>
+        <ChevronDownIcon className={`size-6 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      <div id={id} hidden={!open} className="space-y-3 pt-2">
+        {children}
+      </div>
+    </div>
   );
 }

@@ -27,13 +27,16 @@ fasst die Konventionen zusammen und hält fest, was beim Bauen geprüft und ents
 | 3 | Keller: Erfassen von Hand, Liste, Detail, Bestand pro Ort, Verschieben, Rückgängig | Ein Wein lässt sich komplett verwalten | abgenommen |
 | 4 | Etikett-Scan mit Wein-Info, Trinkreife-Badge und -Filter, Duplikat-Prüfung, KI-Fallback fürs Glas, Tageslimit | Etikett-Foto füllt Formular und Wein-Info | abgenommen und auf Vercel – der echte Scan nach der Korrektur `033c57b` (Antwort-Schema ohne Grenzen) ist vom Auftraggeber **noch nicht bestätigt** |
 | 5 | Merkliste, Kauf-Links, «in den Keller» | Kompletter Ablauf Restaurant → Keller | gebaut (21.12.2026), wartet auf OK |
-| 6 | Glas-Finder, Einstellungen, CSV-Export, PWA, Keep-alive-Cron | App auf dem Handy installierbar | gebaut (21.12.2026), wartet auf OK – **auf einem echten Handy noch nicht installiert, der Cron bei Vercel noch nicht gelaufen** (braucht `CRON_SECRET` in Vercel) |
+| 6 | Glas-Finder, Einstellungen, CSV-Export, PWA, Keep-alive-Cron | App auf dem Handy installierbar | auf Vercel, wartet auf OK – **auf einem echten Handy noch nicht installiert, der Cron bei Vercel noch nicht gelaufen** (braucht `CRON_SECRET` in Vercel) |
 | 7 | `README.md` | Deploy allein möglich | offen |
 
 Das Seed-Skript mit elf Beispielweinen gibt es seit Phase 3: `npm run seed` (nur lokal, eigenes Konto).
 
 **Hosting:** Supabase-Projekt und Vercel (Hobby) laufen; Vercel baut bei jedem Push auf `main`
-automatisch neu. In Vercel gesetzt: `NEXT_PUBLIC_SUPABASE_URL`,
+automatisch neu. **Am Repository hängen zwei Vercel-Projekte:** Die App ist
+`maurice-wein-depot-52zp`; `maurice-wein-depot` schlägt bei jedem Push fehl (sehr wahrscheinlich ohne
+Umgebungsvariablen – so bricht der Build genau ab) und kann weg. Status je Commit: GitHub, «commit
+status». In Vercel gesetzt: `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `GEMINI_API_KEY`; **für Phase 6 kommt `CRON_SECRET` dazu**
 (setzt der Auftraggeber selbst – Geheimnisse nie in den Chat). `GEMINI_MODEL` ist frei wählbar
 (günstiger: `gemini-3.5-flash-lite`; an echten Flaschen vergleichen, bevor es bleibt).
@@ -117,6 +120,9 @@ Handy gebaut und dort geprüft.
 
 - **Komplett Deutsch, Schweizer Schreibweise («ss» statt Eszett), Du-Form.** Anführungszeichen «so».
   Preise in CHF.
+- **Dazu «Klein»** (Wunsch des Auftraggebers, 22.12.2026): `html` auf 87.5 %, Schrift ≥ 15.75 px,
+  Antippbares ≥ 42 px – bewusst unter der SPEC, nur auf ausdrückliche Wahl. Eingabefelder bleiben über
+  16 px, sonst zoomt das iPhone beim Antippen hinein.
 - **Zwei Grössen, eine Regel.** Die SPEC verlangt Schrift ≥ 18 px und Schaltflächen ≥ 48 px. Der
   Auftraggeber fand das auf seinem iPhone «ein wenig gross» (21.12.2026). Seither rechnet die App
   alles in `rem`, und `html` steht in `app/globals.css` auf 93.75 % (15 statt 16 px): **«Normal»**
@@ -170,6 +176,8 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
   (`lib/glass-shapes.ts`) und eingeschenkt mit 1 dl in der Farbe des Weins, um den es gerade
   geht – aber erst nach dem Abgleich: **Die Formen sind nachgerechnet, nicht mit den echten
   Gläsern verglichen** (siehe «Entscheidungen»). Bis dahin steht das Glas im Keller als Text.
+  **Ausnahme Glas-Finder** (22.12.2026): Der Auftraggeber will das Glas dort sehen. Es steht gross
+  über seinem Namen (`components/drawings/glass.tsx`); der Name bleibt massgebend.
 
 **Rahmen** (Entscheid des Auftraggebers, 18.12.2026: «Rot nur oben»)
 
@@ -211,7 +219,7 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
   einzeilige Erläuterungen ohne Schlusspunkt; nur Text aus mehreren Sätzen und Meldungen behalten
   ihre Punkte. Überschriften nennen die Sache mit den Wörtern des Produkts (Flasche, Lagerort, Glas).
 - **Ecken:** Bedienelemente 12 px (`rounded-xl`), Karten 16 px (`rounded-2xl`). Nichts dazwischen,
-  keine Pillen.
+  keine Pillen. Ausnahmen: der runde Knopf «Wein erfassen» und die Filter-Knöpfe im Keller.
 - **Leere Zustände:** `components/ui/empty-state.tsx` – eine Zeile, was fehlt, eine, wie es sich füllt,
   linksbündig. Ein Bild nur, wenn es etwas über den Inhalt zeigt (`visual`); die Merkliste hat
   bewusst keines.
@@ -420,6 +428,9 @@ Einstellungen, Export».
   Produzent, Name, Region und Rebsorten, dazu in Appellation, Land und Jahrgang. Oben steht, was
   gerade gezeigt wird («35 Flaschen · 10 Weine», mit Ort-Filter «16 Flaschen in Bern · 5 Weine»).
   Feste Reihenfolge: Produzent, Name, Jahrgang. Filter: Lagerort, Farbe, Glas, Trinkreife.
+  **Runde Knöpfe unter der Suche** (Wunsch des Auftraggebers, 22.12.2026; `quickFilters`): Farben,
+  Lagerorte, «Trinkreif» und «Bald trinken» – ein Tipp setzt, der nächste löst. Es steht nur da, wovon
+  es Flaschen gibt und was die Liste teilt. Alles Weitere bleibt unter «Filter».
   Sobald ein Wein ein Foto hat, haben alle Karten links eine 80 px breite Spalte (Foto oder
   gezeichnete Flasche): Der Text beginnt überall an derselben Stelle.
 - **«Wein erfassen»** ist der Knopf unten rechts über der Tab-Leiste, mit «+» und Wort
@@ -565,14 +576,21 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
 
 ## Glas-Finder, Einstellungen, Export (SPEC §8) – so ist es gebaut (Phase 6)
 
-- **Glas-Finder** (`components/glass-finder/`): Gesucht wird beim Tippen im Browser
+- **Glas-Finder: Foto zuerst** (Wunsch des Auftraggebers, 22.12.2026: «viel zu chaotisch … einfach
+  ein Bild machen und dann das Glas angezeigt»; weicht von SPEC §8 ab, die nur das Eintippen kennt).
+  `components/glass-finder/glass-finder.tsx`: «Etikett fotografieren» ist der Hauptknopf, dazu Galerie
+  und «Wein eintippen»; Riedels Liste liegt zugeklappt darunter. Nach dem Scan (`useLabelScan`, eigene
+  Meldungen `FINDER_SCAN_MESSAGES`) entscheidet `glassForLabel`: Glas sofort, Frage nach der Farbe oder
+  Frage an die KI (`findGlassForLabel`, zweiter Aufruf im Tageslimit, gemerkt wie beim Erfassen).
+  Die Antwort ist ein Glas, gross gezeichnet (`glass-answer.tsx`). **Gespeichert wird nichts:** Das Foto
+  wird nach dem Lesen gelöscht, auch beim Abbrechen und beim Verlassen der Seite.
+- **Eintippen** (`glass-search.tsx`): Gesucht wird beim Tippen im Browser
   (`findGlasses`). Steht der Wein auf Riedels Liste oder in einer eigenen Regel, gibt es keinen
   Knopf für die KI. Sonst: «Nicht auf Riedels Liste», Farbe wählen, «Ähnlichstes Glas suchen»
   (`findSimilarGlass` in `app/(app)/glas-finder/actions.ts`, zählt zum Tageslimit). Die Antwort
   wird wie eine Hauptrebsorte gemerkt (`key_type: "grape"`, Schlüssel = Suchtext): Dieselbe Suche
   fragt nicht nochmals, und ein Wein mit dieser Rebsorte bekommt beim Erfassen dasselbe Glas.
-  Scheitert die KI (Limit, Zeit, Verbindung), steht die Standard-Empfehlung da und warum. Darunter
-  die sechs Gläser mit Riedels Einträgen (`entriesByGlass`).
+  Scheitert die KI (Limit, Zeit, Verbindung), steht die Standard-Empfehlung da und warum.
 - **Lagerorte** (`components/settings/locations-editor.tsx`, Regeln in `lib/location-names.ts`):
   anlegen, umbenennen, löschen. Löschen nur ohne Bestand (SPEC §5) und nie den letzten – sonst
   legte die Datenbank beim nächsten Laden wieder «Uetikon» und «Bern» an. Warum es nicht geht,

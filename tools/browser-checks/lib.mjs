@@ -111,7 +111,7 @@ export async function audit(page) {
   const { brand, brandStrong } = await themeColors(page);
   return page.evaluate(({ brand, brandStrong, scale }) => {
     // «Gross» ist in den Einstellungen wählbar; dann gelten die vollen Masse.
-    const factor = document.documentElement.dataset.text === "gross" ? 1 : scale;
+    const factor = { gross: 1, klein: 14 / 16 }[document.documentElement.dataset.text] ?? scale;
     const problems = [];
     const visible = (el) => {
       const rect = el.getBoundingClientRect();
