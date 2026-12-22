@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Open_Sans, Source_Serif_4 } from "next/font/google";
 
+import { ServiceWorker } from "@/components/app-life";
+import { TEXT_SIZE_SCRIPT } from "@/lib/text-size";
+
 import "./globals.css";
 
 // Die Schriften werden beim Bauen heruntergeladen und von der App selbst
@@ -28,6 +31,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   // Jahrgänge und Preise sind keine Telefonnummern.
   formatDetection: { telephone: false, date: false, address: false, email: false },
+  // Auf dem iPhone als installierte App: eigener Name unter dem Icon. Die Statusleiste
+  // liegt über dem roten Band («black-translucent»: weisse Schrift, Inhalt bis ganz oben);
+  // den Platz dafür hält das Band selbst frei (env(safe-area-inset-top)).
+  appleWebApp: { capable: true, title: "Wein-Depot", statusBarStyle: "black-translucent" },
 };
 
 // Smartphone zuerst: Breite des Geräts, Zoomen mit zwei Fingern bleibt erlaubt.
@@ -43,11 +50,20 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
+    // suppressHydrationWarning: Das Skript im <head> setzt bei «Gross» ein Attribut am
+    // <html>, bevor React die Seite übernimmt (lib/text-size.ts).
     <html
       lang="de-CH"
       className={`${openSans.variable} ${sourceSerif.variable} antialiased`}
+      suppressHydrationWarning
     >
-      <body className="min-h-dvh font-sans">{children}</body>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: TEXT_SIZE_SCRIPT }} />
+      </head>
+      <body className="min-h-dvh font-sans">
+        {children}
+        <ServiceWorker />
+      </body>
     </html>
   );
 }

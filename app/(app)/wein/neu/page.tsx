@@ -10,12 +10,12 @@ export const maxDuration = 30;
 
 export const metadata: Metadata = { title: "Wein erfassen" };
 
-export default function NewWinePage() {
+export default function NewWinePage({ searchParams }: PageProps<"/wein/neu">) {
   return (
     <div>
       <PageTitle>Wein erfassen</PageTitle>
       <Suspense fallback={<Loading label="Das Formular wird geladen …" rows={8} />}>
-        <NewWine />
+        <NewWine searchParams={searchParams} />
       </Suspense>
     </div>
   );

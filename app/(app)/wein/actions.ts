@@ -11,7 +11,8 @@ import { findDuplicate } from "@/lib/duplicates";
 import { aiRule, glassFieldsFromAnswer, sameGlassInput } from "@/lib/glass-ai";
 import { isUuid } from "@/lib/ids";
 import { getLocations } from "@/lib/locations";
-import { createUploadTarget, deletePhotoFiles, signPhotoUrls, type UploadTarget } from "@/lib/photo-store";
+import { syncGlasses } from "@/lib/glass-sync";
+import { createUploadTarget, deleteUnusedPhotos, signPhotoUrls, type UploadTarget } from "@/lib/photo-store";
 import { isPhotoPath, isPhotoType, photoPath, thumbPath } from "@/lib/photos";
 import { INFO_MESSAGES } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
@@ -24,9 +25,9 @@ import {
   stockChanges,
   type WineFormErrors,
 } from "@/lib/wine-form";
-import { glassChanges, resolveGlass, withRule, type GlassFields } from "@/lib/wine-glass";
+import { resolveGlass, withRule, type GlassFields } from "@/lib/wine-glass";
 import { wineFullName } from "@/lib/wine-text";
-import { getCellar, getGlassRules, getWinesForGlass } from "@/lib/wines";
+import { getCellar, getGlassRules } from "@/lib/wines";
 
 // Alles, was einen Wein oder seinen Bestand ändert. Jede Aktion prüft zuerst die Sitzung
 // und glaubt dem Browser nichts: Eingaben werden hier nochmals gelesen und geprüft.
@@ -199,7 +200,7 @@ export async function saveWine(input: {
 
       // Das ersetzte oder entfernte Foto braucht niemand mehr.
       const old = previous?.label_photo_path;
-      if (changed.photo && old && old !== photo && isPhotoPath(old, user.id)) await deletePhotoFiles([old]);
+      if (changed.photo && old && old !== photo && isPhotoPath(old, user.id)) await deleteUnusedPhotos([old]);
     } else {
       const wine = { ...parsed.wine, ...fields, ...parsed.info, label_photo_path: photo };
       const { data, error } = await supabase.rpc("create_wine", { p_wine: wine, p_stock: parsed.stock });
@@ -211,14 +212,7 @@ export async function saveWine(input: {
       // Der Wein selbst ist gespeichert. Scheitert das Nachführen der übrigen, wird es
       // beim nächsten Speichern einer Regel oder des betroffenen Weins nachgeholt.
       try {
-        const others = (await getWinesForGlass()).filter((other) => other.id !== savedId);
-        const results = await Promise.all(
-          glassChanges(others, withRule(rules, rule)).map((change) =>
-            supabase.from("wines").update(change.fields).eq("id", change.id),
-          ),
-        );
-        const failed = results.find((result) => result.error);
-        if (failed?.error) console.error("Gläser nicht nachgeführt:", failed.error.message);
+        await syncGlasses(supabase, withRule(rules, rule), { exceptWineId: savedId });
       } catch (error) {
         unstable_rethrow(error);
         console.error("Gläser nicht nachgeführt:", error);
@@ -271,7 +265,7 @@ export async function addToExistingWine(input: { wineId: string; values: unknown
           .eq("id", wineId)
           .is("label_photo_path", null)
           .select("id");
-        if (!updated || updated.length === 0) await deletePhotoFiles([photo]);
+        if (!updated || updated.length === 0) await deleteUnusedPhotos([photo]);
       } catch (photoError) {
         unstable_rethrow(photoError);
         console.error("Foto nicht übernommen:", photoError);
@@ -384,15 +378,7 @@ export async function discardPhoto(path: unknown): Promise<void> {
     const user = await requireUser();
     if (!isPhotoPath(path, user.id)) return;
 
-    const supabase = await createClient();
-    const [wines, wishes] = await Promise.all([
-      supabase.from("wines").select("id").eq("label_photo_path", path).limit(1),
-      supabase.from("wishlist").select("id").eq("label_photo_path", path).limit(1),
-    ]);
-    if (wines.error || wishes.error) return;
-    if (wines.data.length > 0 || wishes.data.length > 0) return;
-
-    await deletePhotoFiles([path]);
+    await deleteUnusedPhotos([path]);
   } catch (error) {
     unstable_rethrow(error);
     console.error("Foto nicht entfernt:", error);
@@ -499,9 +485,9 @@ export async function deleteWine(wineId: string): Promise<ActionResult> {
     const { data, error } = await supabase.from("wines").delete().eq("id", wineId).select("label_photo_path");
     if (error) return { ok: false, message: wineErrorMessage(error, WINE_MESSAGES.deleteFailed) };
 
-    // Mit dem Wein geht sein Foto.
+    // Mit dem Wein geht sein Foto – ausser ein Eintrag der Merkliste zeigt dasselbe.
     const photos = data.flatMap((row) => (isPhotoPath(row.label_photo_path, user.id) ? [row.label_photo_path] : []));
-    await deletePhotoFiles(photos);
+    await deleteUnusedPhotos(photos);
   } catch (error) {
     unstable_rethrow(error);
     console.error("Wein nicht gelöscht:", error);

@@ -67,10 +67,13 @@ export function PhotoButton({
 /** Erster Schritt beim Erfassen: Etikett fotografieren, Foto wählen oder ohne Foto weiter. */
 export function ScanStart({
   online,
+  wish = false,
   onFile,
   onManual,
 }: {
   online: boolean;
+  /** Für die Merkliste: «merken» statt «erfassen» */
+  wish?: boolean;
   onFile: (file: File) => void;
   onManual: () => void;
 }) {
@@ -82,7 +85,7 @@ export function ScanStart({
       {!online ? (
         <Notice>
           Dein Handy hat gerade keine Verbindung. Ohne Netz kann die App kein Etikett lesen. Du
-          kannst den Wein von Hand erfassen.
+          kannst den Wein von Hand {wish ? "eintragen" : "erfassen"}.
         </Notice>
       ) : null}
       <div className="space-y-3">
@@ -95,7 +98,7 @@ export function ScanStart({
           Aus der Galerie wählen
         </PhotoButton>
         <Button variant="secondary" className="w-full" onClick={onManual}>
-          Ohne Foto erfassen
+          {wish ? "Ohne Foto merken" : "Ohne Foto erfassen"}
         </Button>
       </div>
     </div>

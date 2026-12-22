@@ -124,13 +124,16 @@ export { INFO_SCHEMA };
 /** Was die KI über einen Wein wissen darf – nur Angaben zum Wein selbst, nichts Persönliches. */
 export type WineFacts = WineForGlass & { producer?: string | null; vintage?: number | null };
 
+/** Dasselbe für die Wein-Info eines gemerkten Weins: Dort darf die Farbe fehlen. */
+export type InfoFacts = Omit<WineFacts, "color"> & { color: WineColor | null };
+
 const WINE_KINDS: Record<WineColor, string> = { rot: "Rotwein", weiss: "Weisswein", rose: "Roséwein" };
 
 /** Die Angaben eines Weins als Text für die KI. Leere Angaben fallen weg. */
-export function describeWine(wine: WineFacts): string {
+export function describeWine(wine: InfoFacts): string {
   const grapes = (wine.grapes ?? []).filter(Boolean);
   const kind = [
-    WINE_KINDS[wine.color],
+    wine.color ? WINE_KINDS[wine.color] : null,
     wine.sparkling ? "Schaumwein" : null,
     wine.sweet ? "Süsswein" : null,
     wine.oaked ? "im Eichenfass ausgebaut" : null,

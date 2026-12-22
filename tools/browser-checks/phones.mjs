@@ -21,6 +21,7 @@ import {
   deviceProfile,
   launchBrowser,
   login,
+  px,
   screenshot,
   summary,
   themeColors,
@@ -56,6 +57,9 @@ const chrome = (page) =>
       headerColor: getComputedStyle(header).backgroundColor,
       navColor: getComputedStyle(nav).backgroundColor,
       activeTabColors: [...nav.querySelectorAll('a[aria-current="page"]')].map((a) => getComputedStyle(a).color),
+      // Nicht nur die Farbe: Der aktive Tab ist kräftiger gesetzt und sein Symbol getönt.
+      tabWeights: [...nav.querySelectorAll("a")].map((a) => `${a.getAttribute("aria-current") ? "aktiv" : "andere"} ${getComputedStyle(a).fontWeight}`),
+      tintedIcons: [...nav.querySelectorAll("a")].filter((a) => a.querySelector("svg [fill-opacity]")).map((a) => a.getAttribute("aria-current") ?? "kein"),
     };
   });
 
@@ -177,7 +181,7 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     const gap = addBox.freeBottom - addBox.bottom;
     check(
       `${title} · «Wein erfassen» steht unten rechts über der Tab-Leiste`,
-      addBox.free && Math.abs(addBox.right - columnRight) <= 1 && gap >= 8 && gap <= 24 && addBox.height >= 48,
+      addBox.free && Math.abs(addBox.right - columnRight) <= 1 && gap >= px(8) - 0.5 && gap <= 24 && addBox.height >= px(48) - 0.5,
       `${JSON.stringify(addBox)}, Spalte bis ${columnRight}`,
     );
     await scrollToEnd(page);
@@ -229,9 +233,12 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     const narrowed = await eventually(async () => / in Bern · /.test(await cellarHeadline(page)));
     check(`${title} · Filter «Bern»: Oben steht die Zahl der Flaschen an diesem Ort`, narrowed, await cellarHeadline(page));
     await checkRules(page, `${title} · Keller mit offenem Filter`);
+    // Der runde Knopf läge über den Feldern: Solange der Filter offen ist, tritt er zur Seite.
+    check(`${title} · Offener Filter: «Wein erfassen» verdeckt die Felder nicht`, !(await add.isVisible()));
     await snap("keller-filter");
     await button("Suche und Filter zurücksetzen").tap();
     await button("Filter").tap();
+    check(`${title} · Filter zu: «Wein erfassen» ist wieder da`, await add.isVisible());
     check(`${title} · «Zurücksetzen» zeigt wieder alle Flaschen`, (await cellarHeadline(page)) === before, await cellarHeadline(page));
 
     // --- Ein Wein ---
@@ -260,10 +267,10 @@ async function cellarWithWines(profile, title, turned, takeShots) {
           };
         }),
     );
-    const size = profile.viewport.width >= 360 ? 56 : 48;
+    const size = px(profile.viewport.width >= 360 ? 56 : 48);
     check(
       `${title} · Wein: Jeder Lagerort steht auf einer Zeile neben «−» und «+» (${size} px)`,
-      rows.length === 2 && rows.every((row) => row.lines === 1 && row.beside && row.buttons.every((side) => side === size)),
+      rows.length === 2 && rows.every((row) => row.lines === 1 && row.beside && row.buttons.every((side) => Math.abs(side - size) <= 0.5)),
       JSON.stringify(rows),
     );
 
@@ -307,7 +314,7 @@ async function cellarWithWines(profile, title, turned, takeShots) {
           gap <= 24 &&
           barBox.left >= 0 &&
           barBox.right <= profile.viewport.width &&
-          undoBox.height >= 48,
+          undoBox.height >= px(48) - 0.5,
         JSON.stringify({ hinweis: barBox, zeile: rowBox }),
       );
       // Was liegt an der Stelle, die eben angetippt wurde?
@@ -592,9 +599,14 @@ for (const phone of PHONES) {
         frame.activeTabColors[0] === colors.brandStrong,
       `Band ${frame.headerColor}, Leiste ${frame.navColor}, aktiv ${frame.activeTabColors.join(" / ")}`,
     );
+    check(
+      `${title} · Aktiver Tab hebt sich nicht nur durch die Farbe ab: kräftigere Schrift, getöntes Symbol`,
+      frame.tabWeights.join(",") === "aktiv 500,andere 400,andere 400,andere 400" && frame.tintedIcons.join(",") === "page",
+      `${frame.tabWeights.join(", ")} · getönt: ${frame.tintedIcons.join(", ")}`,
+    );
     check(`${title} · Tab-Leiste sitzt am unteren Rand`, frame.navBottom === frame.viewport.height, JSON.stringify(frame));
     check(`${title} · alle vier Tab-Wörter einzeilig`, frame.oneLine);
-    check(`${title} · jeder Tab mindestens 48 px hoch`, frame.tabHeights.every((h) => h >= 48), frame.tabHeights.join("/"));
+    check(`${title} · jeder Tab mindestens 48 px hoch`, frame.tabHeights.every((h) => h >= px(48) - 0.5), frame.tabHeights.join("/"));
     if (turned) {
       check(`${title} · Kopfzeile rollt weg, Tab-Leiste flach`, frame.headerPosition === "static" && frame.navHeight <= 64, `${frame.headerPosition}, ${frame.navHeight}px`);
       // Wie viel bleibt für den Inhalt? Mindestens zwei Drittel der Höhe.
@@ -654,6 +666,35 @@ for (const phone of PHONES) {
     for (let tries = 0; tries < 20 && !(await cancelIsFree()); tries++) await page.waitForTimeout(100);
     check(`${title} · Rückfrage «Abbrechen» ist ganz zu sehen`, await cancelIsFree());
     await answer(page.getByRole("button", { name: "Abbrechen" }), "tap");
+
+    // --- Bildschirme aus Phase 5 und 6: Formular der Merkliste, Lagerort ändern, Glas-Finder ---
+    // Nichts davon wird gespeichert; das Konto bleibt leer.
+    const visibleButton = (name) => seen(page.getByRole("button", { name, exact: true }));
+    await visibleButton("Uetikon ändern").tap();
+    await seen(page.getByLabel("Name des Lagerorts", { exact: true })).waitFor();
+    await checkRules(page, `${title} · Einstellungen: Lagerort ändern`);
+    if (phone === SHOT_PHONE) await shot(page, `samsung-s24-${turned ? "quer-" : ""}lagerort-aendern`);
+    await visibleButton("Abbrechen").tap();
+
+    await page.goto(`${BASE}/glas-finder`);
+    await seen(page.getByLabel("Welcher Wein?", { exact: true })).fill("Bordeaux");
+    await seen(page.getByRole("heading", { name: "Es kommt auf den Wein an" })).waitFor();
+    await checkRules(page, `${title} · Glas-Finder mit Treffern`);
+    await seen(page.getByLabel("Welcher Wein?", { exact: true })).fill("Humagne Rouge");
+    await visibleButton("Ähnlichstes Glas suchen").waitFor();
+    await checkRules(page, `${title} · Glas-Finder: nicht auf Riedels Liste`);
+    if (phone === SHOT_PHONE) await shot(page, `samsung-s24-${turned ? "quer-" : ""}glas-finder-suche`);
+
+    await page.goto(`${BASE}/merkliste/neu`);
+    await visibleButton("Ohne Foto merken").waitFor();
+    await checkRules(page, `${title} · Wein merken: Foto`);
+    await visibleButton("Ohne Foto merken").tap();
+    await visibleButton("Speichern").waitFor();
+    await visibleButton("Weitere Angaben eintragen").tap();
+    await seen(page.getByLabel("Region", { exact: true })).waitFor();
+    await checkRules(page, `${title} · Wein merken: Formular`);
+    if (phone === SHOT_PHONE) await shot(page, `samsung-s24-${turned ? "quer-" : ""}wein-merken`);
+    await page.evaluate(() => window.localStorage.removeItem("maurice-wein-depot:entwurf:merken"));
     await context.close();
 
     if (hasWines) await cellarWithWines(profile, title, turned, phone === SHOT_PHONE);

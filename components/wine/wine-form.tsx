@@ -21,6 +21,7 @@ import {
   type DuplicateWine,
   type SaveWineResult,
 } from "@/app/(app)/wein/actions";
+import { removeBoughtWish, saveWish } from "@/app/(app)/merkliste/actions";
 import { CameraIcon, PictureIcon, SpinnerIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -56,6 +57,7 @@ import {
   INFO_FIELDS,
   LIMITS,
   NEW_WINE_DRAFT_KEY,
+  NEW_WISH_DRAFT_KEY,
   emptyWineForm,
   formatDraftTime,
   glassInputFromForm,
@@ -63,6 +65,7 @@ import {
   parseCount,
   parseDraft,
   parseWineForm,
+  parseWishForm,
   sameFormValues,
   sameInfo,
   serializeDraft,
@@ -80,7 +83,8 @@ import {
   ruleTarget,
   type GlassFields,
 } from "@/lib/wine-glass";
-import { COLOR_NAMES, formatBottles } from "@/lib/wine-text";
+import { COLOR_NAMES, formatBottles, originLine, wineFullName } from "@/lib/wine-text";
+import { wishKind } from "@/lib/wish";
 
 import { GlassName } from "./glass-name";
 import { LabelPhoto } from "./label-photo";
@@ -106,6 +110,16 @@ export type WineFormProps = {
   };
   /** Signierte Adressen der Fotos, die der Server schon kennt (Pfad → Adresse) */
   photoUrls?: Record<string, string>;
+  /**
+   * «wishlist»: das kurze Formular der Merkliste (SPEC §8). Nur der Name muss sein; es gibt
+   * keinen Bestand, dafür «wo entdeckt», den gesehenen Preis und einen eigenen Shop-Link.
+   */
+  target?: "cellar" | "wishlist";
+  /**
+   * «Gekauft → in den Keller» (SPEC §8): der gemerkte Wein, mit dessen Angaben das
+   * Formular beginnt. Nach dem Speichern fragt es, ob er von der Merkliste verschwinden soll.
+   */
+  fromWish?: { id: string; values: WineFormValues };
 };
 
 const COLOR_OPTIONS = (["rot", "weiss", "rose"] as const).map((value) => ({
@@ -136,30 +150,48 @@ const COUNTRIES = [
 ];
 
 // Der Entwurf liegt im Speicher des Handys. Ist der gesperrt oder voll, geht es ohne.
-function readDraft(locationIds: readonly string[]) {
+function readDraft(key: string, locationIds: readonly string[]) {
   try {
-    return parseDraft(window.localStorage.getItem(NEW_WINE_DRAFT_KEY), locationIds);
+    return parseDraft(window.localStorage.getItem(key), locationIds);
   } catch {
     return null;
   }
 }
 
-function writeDraft(values: WineFormValues, empty: WineFormValues) {
+function writeDraft(key: string, values: WineFormValues, empty: WineFormValues) {
   try {
-    if (sameFormValues(values, empty)) window.localStorage.removeItem(NEW_WINE_DRAFT_KEY);
-    else window.localStorage.setItem(NEW_WINE_DRAFT_KEY, serializeDraft(values, new Date()));
+    if (sameFormValues(values, empty)) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, serializeDraft(values, new Date()));
   } catch {
     // Dann ist der Entwurf nur nicht gesichert.
   }
 }
 
-function clearDraft() {
+function clearDraft(key: string) {
   try {
-    window.localStorage.removeItem(NEW_WINE_DRAFT_KEY);
+    window.localStorage.removeItem(key);
   } catch {
     // nichts zu tun
   }
 }
+
+/** Felder, die im kurzen Formular der Merkliste hinter «Weitere Angaben» stehen. */
+const MORE_FIELDS = [
+  "color",
+  "sparkling",
+  "sweet",
+  "oaked",
+  "country",
+  "region",
+  "appellation",
+  "grapes",
+  "infoDescription",
+  "infoServingTemp",
+  "infoDecant",
+  "infoFood",
+  "infoDrinkFrom",
+  "infoDrinkUntil",
+] as const;
 
 /**
  * Formular für «Wein erfassen» und «Wein bearbeiten».
@@ -176,11 +208,19 @@ export function WineForm(props: WineFormProps) {
   return <Fields key={bfcacheId} {...props} />;
 }
 
-function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
+function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar", fromWish: wishAtStart }: WineFormProps) {
   const router = useRouter();
+  // Fest wie der übrige Stand beim Öffnen: Verschwindet der Eintrag nach dem Speichern von
+  // der Merkliste, bleibt das Formular bis zum Verlassen, was es war.
+  const [fromWish] = useState(wishAtStart);
   const formId = useId();
   const online = useOnline();
-  const locationIds = useMemo(() => locations.map((location) => location.id), [locations]);
+  const wish = kind === "wishlist";
+  // Die Merkliste kennt keinen Bestand und damit keine Lagerorte.
+  const locationIds = useMemo(() => (wish ? [] : locations.map((location) => location.id)), [locations, wish]);
+  const draftKey = wish ? NEW_WISH_DRAFT_KEY : NEW_WINE_DRAFT_KEY;
+  // Ein Entwurf wird nur beim gewöhnlichen Erfassen gesichert.
+  const drafting = !editing && !fromWish;
 
   // Stand beim Öffnen. Er bleibt fest, auch wenn die Seite im Hintergrund neue Daten
   // bekommt: «Unverändert» und der Bestand zum Vergleich beziehen sich immer auf ihn.
@@ -188,8 +228,11 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
     if (editing) {
       return { values: editing.values, pristine: editing.values, baseline: editing.baseline, draft: null };
     }
+    if (fromWish) {
+      return { values: fromWish.values, pristine: fromWish.values, baseline: [] as StockBaseline[], draft: null };
+    }
     const pristine = emptyWineForm(locationIds);
-    const draft = readDraft(locationIds);
+    const draft = readDraft(draftKey, locationIds);
     return {
       values: draft?.values ?? pristine,
       pristine,
@@ -208,15 +251,20 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
   const [done, setDone] = useState<"saved" | "cancelled" | null>(null);
   const [choosingGlass, setChoosingGlass] = useState(start.values.glass !== "");
   // Erfassen beginnt mit dem Foto (SPEC §6) – ausser es liegt schon ein Entwurf da.
-  const [step, setStep] = useState<"start" | "form">(editing || start.draft ? "form" : "start");
+  const [step, setStep] = useState<"start" | "form">(editing || fromWish || start.draft ? "form" : "start");
   const [infoOpen, setInfoOpen] = useState(hasInfoValues(start.values));
+  // Merkliste: Art, Herkunft und Wein-Info stehen hinter «Weitere Angaben» (kurzes Formular).
+  const [moreOpen, setMoreOpen] = useState(false);
   const [duplicate, setDuplicate] = useState<DuplicateWine | null>(null);
+  // «Gekauft → in den Keller»: Der Wein ist gespeichert, jetzt die Frage zur Merkliste.
+  const [stored, setStored] = useState<{ wineId: string } | null>(null);
   const [signed, setSigned] = useState<Record<string, string>>(photoUrls ?? {});
   const saving = pending || done === "saved";
   const busy = pending || done !== null;
 
   // Foto des gespeicherten Weins: Es wird erst beim Speichern ersetzt.
-  const savedPhoto = editing ? start.values.photoPath : "";
+  // Dasselbe gilt für das Foto eines gemerkten Weins, der in den Keller kommt.
+  const savedPhoto = editing || fromWish ? start.values.photoPath : "";
   const scan = useLabelScan({
     scan: !editing,
     photoPath: values.photoPath,
@@ -236,10 +284,10 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
 
   // Entwurf sichern (SPEC §8): Jede Änderung liegt sofort im Speicher des Handys.
   useEffect(() => {
-    if (editing || values === lastSaved.current) return;
+    if (!drafting || values === lastSaved.current) return;
     lastSaved.current = values;
-    writeDraft(values, start.pristine);
-  }, [editing, values, start]);
+    writeDraft(draftKey, values, start.pristine);
+  }, [drafting, draftKey, values, start]);
 
   // Nach einem Versuch mit Fehlern: zum ersten betroffenen Feld. Ohne Feld (z. B. keine
   // Verbindung) rollt die Meldung über dem Knopf ins Bild.
@@ -267,7 +315,7 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
   );
 
   // Jeder Schritt beginnt oben: Was eben erschienen ist, steht im Bild.
-  const view = phase === "idle" ? step : phase;
+  const view = stored ? "stored" : phase === "idle" ? step : phase;
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [view]);
@@ -326,6 +374,18 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
     (location) => !values.stock.some((row) => row.locationId === location.id),
   );
 
+  /** Fehler zeigen und zum ersten betroffenen Feld gehen – auch wenn es eingeklappt war. */
+  function showErrors(found: WineFormErrors) {
+    const keys = Object.keys(found);
+    setErrors(found);
+    setFocusRequest({ keys });
+    if (keys.some((key) => key.startsWith("info"))) setInfoOpen(true);
+    if (keys.some((key) => (MORE_FIELDS as readonly string[]).includes(key))) setMoreOpen(true);
+  }
+
+  /** Unter dieser Adresse liegen die Seiten dessen, was das Formular speichert. */
+  const home = wish ? "/merkliste" : "/wein";
+
   /** Zurück, woher man kam – ohne doppelte Seite im Verlauf. */
   function leave(fallback: string) {
     if (canGoBackInApp()) router.back();
@@ -356,15 +416,13 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
     event.preventDefault();
     if (busy) return;
 
-    const parsed = parseWineForm(values, {
-      mode: editing ? "edit" : "create",
-      locationIds,
-      currentYear: new Date().getFullYear(),
-    });
+    const currentYear = new Date().getFullYear();
+    const parsed = wish
+      ? parseWishForm(values, { currentYear })
+      : parseWineForm(values, { mode: editing ? "edit" : "create", locationIds, currentYear });
     if (!parsed.ok) {
-      setErrors(parsed.errors);
+      showErrors(parsed.errors);
       setMessage(WINE_MESSAGES.checkFields);
-      setFocusRequest({ keys: Object.keys(parsed.errors) });
       return;
     }
     setErrors({});
@@ -379,18 +437,16 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
 
     startTransition(async () => {
       let result: SaveWineResult;
+      const changed = editing
+        ? {
+            photo: values.photoPath !== start.values.photoPath,
+            info: !sameInfo(values, start.values) || values.infoAi !== start.values.infoAi,
+          }
+        : undefined;
       try {
-        result = await saveWine({
-          id: editing?.id ?? null,
-          values,
-          baseline: start.baseline,
-          changed: editing
-            ? {
-                photo: values.photoPath !== start.values.photoPath,
-                info: !sameInfo(values, start.values) || values.infoAi !== start.values.infoAi,
-              }
-            : undefined,
-        });
+        result = wish
+          ? await saveWish({ id: editing?.id ?? null, values, changed })
+          : await saveWine({ id: editing?.id ?? null, values, baseline: start.baseline, changed });
       } catch (error) {
         unstable_rethrow(error);
         result = { ok: false, errors: {}, message: WINE_MESSAGES.unreachable };
@@ -398,12 +454,17 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
 
       if (result.ok) {
         const saved = result;
-        if (!editing) clearDraft();
+        if (drafting) clearDraft(draftKey);
         startTransition(() => {
+          if (fromWish) {
+            // Der Wein ist im Keller. Bevor es zu seiner Seite geht: die Frage zur Merkliste.
+            setStored({ wineId: saved.id });
+            return;
+          }
           setDone("saved");
           // Neuer Wein: weiter zu seiner Seite. Geändert: zurück zur Seite des Weins.
-          if (editing) leave(`/wein/${saved.id}`);
-          else router.replace(`/wein/${saved.id}`);
+          if (editing) leave(`${home}/${saved.id}`);
+          else router.replace(`${home}/${saved.id}`);
         });
         return;
       }
@@ -415,10 +476,8 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
           setDuplicate(failure.duplicate);
           return;
         }
-        setErrors(failure.errors);
+        showErrors(failure.errors);
         setMessage(failure.message ?? WINE_MESSAGES.checkFields);
-        setFocusRequest({ keys: Object.keys(failure.errors) });
-        if (Object.keys(failure.errors).some((key) => key.startsWith("info"))) setInfoOpen(true);
       });
     });
   }
@@ -438,8 +497,12 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
 
       if (result.ok) {
         const saved = result;
-        clearDraft();
+        if (drafting) clearDraft(draftKey);
         startTransition(() => {
+          if (fromWish) {
+            setStored({ wineId: saved.id });
+            return;
+          }
           setDone("saved");
           router.replace(`/wein/${saved.id}`);
         });
@@ -465,7 +528,7 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
 
   function discardDraft() {
     dropPhoto();
-    clearDraft();
+    clearDraft(draftKey);
     scan.clearNote();
     setValues(start.pristine);
     setErrors({});
@@ -478,9 +541,11 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
 
   function cancel() {
     dropPhoto();
-    if (!editing) clearDraft();
+    if (drafting) clearDraft(draftKey);
     setDone("cancelled");
-    leave(editing ? `/wein/${editing.id}` : "/");
+    if (editing) leave(`${home}/${editing.id}`);
+    else if (fromWish) leave(`/merkliste/${fromWish.id}`);
+    else leave(wish ? "/merkliste" : "/");
   }
 
   /** Ein Foto wurde aufgenommen oder gewählt: Ab jetzt geht es im Formular weiter. */
@@ -507,6 +572,273 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
   const infoShown = infoOpen || hasInfoValues(values);
   const bottles = values.stock.reduce((sum, row) => sum + (parseCount(row.count) ?? 0), 0);
 
+  // Merkliste: was hinter «Weitere Angaben» schon steht (zum Beispiel vom Etikett gelesen).
+  const moreSummary = wish
+    ? [
+        wishKind({ color: values.color || null, sparkling: values.sparkling, sweet: values.sweet }),
+        originLine({ appellation: values.appellation, region: values.region, country: values.country }),
+        values.grapes.trim(),
+        hasInfoValues(values) ? "Wein-Info" : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
+  const artCard = (
+    <Card>
+      <CardTitle>Art</CardTitle>
+      <div className="mt-3">
+        <ChoiceGroup
+          legend="Farbe"
+          field="color"
+          options={COLOR_OPTIONS}
+          value={values.color}
+          onChange={(color) => set("color", color)}
+          error={errors.color}
+          hint={marked("color") ? `Vom Etikett gelesen, ${CHECK_MARK}` : undefined}
+        />
+        <div className="mt-3">
+          <CheckboxField
+            label="Schaumwein"
+            hint={marked("sparkling") ? `Vom Etikett gelesen, ${CHECK_MARK}` : undefined}
+            checked={values.sparkling}
+            onChange={(event) => set("sparkling", event.target.checked)}
+          />
+          <CheckboxField
+            label="Süsswein"
+            hint={marked("sweet") ? `Vom Etikett gelesen, ${CHECK_MARK}` : undefined}
+            checked={values.sweet}
+            onChange={(event) => set("sweet", event.target.checked)}
+          />
+          <CheckboxField
+            label="Im Eichenfass ausgebaut"
+            hint={
+              marked("oaked")
+                ? `Vom Etikett gelesen, ${CHECK_MARK}`
+                : "Bei Weisswein wichtig für das Glas"
+            }
+            checked={values.oaked === "ja"}
+            onChange={(event) => set("oaked", event.target.checked ? "ja" : "")}
+          />
+        </div>
+      </div>
+    </Card>
+  );
+
+  const originCard = (
+    <Card>
+      <CardTitle>Herkunft und Rebsorten</CardTitle>
+      <div className="mt-3 space-y-4">
+        <TextField
+          label="Land"
+          field="country"
+          mark={marked("country")}
+          list={`${formId}-countries`}
+          value={values.country}
+          onChange={(event) => set("country", event.target.value)}
+          error={errors.country}
+          maxLength={LIMITS.country}
+          autoComplete="off"
+          autoCapitalize="words"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
+        />
+        <datalist id={`${formId}-countries`}>
+          {COUNTRIES.map((country) => (
+            <option key={country} value={country} />
+          ))}
+        </datalist>
+        <TextField
+          label="Region"
+          hint="Zum Beispiel Wallis oder Toskana"
+          field="region"
+          mark={marked("region")}
+          value={values.region}
+          onChange={(event) => set("region", event.target.value)}
+          error={errors.region}
+          maxLength={LIMITS.region}
+          autoComplete="off"
+          autoCapitalize="words"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
+        />
+        <TextField
+          label="Appellation"
+          hint="Zum Beispiel Pauillac oder Barolo"
+          field="appellation"
+          mark={marked("appellation")}
+          value={values.appellation}
+          onChange={(event) => set("appellation", event.target.value)}
+          error={errors.appellation}
+          maxLength={LIMITS.appellation}
+          autoComplete="off"
+          autoCapitalize="words"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
+        />
+        {/* Zwei Zeilen hoch: Drei Rebsorten haben auf dem Handy in einer Zeile keinen Platz. */}
+        <TextAreaField
+          label="Rebsorten"
+          hint="Mit Komma, die wichtigste zuerst"
+          field="grapes"
+          mark={marked("grapes")}
+          minLines={2}
+          value={values.grapes}
+          onChange={(event) => set("grapes", event.target.value)}
+          error={errors.grapes}
+          maxLength={600}
+          autoComplete="off"
+          autoCapitalize="words"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+      </div>
+    </Card>
+  );
+
+  const notesCard = (
+    <Card>
+      <CardTitle>Bewertung und Notizen</CardTitle>
+      <div className="mt-3 space-y-4">
+        <RatingField value={values.rating} onChange={(rating) => set("rating", rating)} />
+        <TextAreaField
+          label="Notizen"
+          field="notes"
+          minLines={4}
+          value={values.notes}
+          onChange={(event) => set("notes", event.target.value)}
+          error={errors.notes}
+          maxLength={LIMITS.notes}
+          autoComplete="off"
+          autoCapitalize="sentences"
+        />
+      </div>
+    </Card>
+  );
+
+  const infoCard = (
+    <Card>
+      <CardTitle>Wein-Info</CardTitle>
+      {infoShown ? (
+        <div className="mt-3 space-y-4">
+          {values.infoAi ? (
+            <p className="text-ink-muted">KI-Einschätzung. Du kannst jede Angabe ändern.</p>
+          ) : null}
+          <TextAreaField
+            label="Beschreibung"
+            field="infoDescription"
+            mark={marked("infoDescription")}
+            minLines={3}
+            value={values.infoDescription}
+            onChange={(event) => set("infoDescription", event.target.value)}
+            error={errors.infoDescription}
+            maxLength={LIMITS.infoDescription}
+            autoComplete="off"
+            autoCapitalize="sentences"
+          />
+          <TextField
+            label="Serviertemperatur"
+            hint="Zum Beispiel 16–18 °C"
+            field="infoServingTemp"
+            mark={marked("infoServingTemp")}
+            value={values.infoServingTemp}
+            onChange={(event) => set("infoServingTemp", event.target.value)}
+            error={errors.infoServingTemp}
+            maxLength={LIMITS.infoServingTemp}
+            autoComplete="off"
+            enterKeyHint="next"
+          />
+          <TextAreaField
+            label="Dekantieren"
+            hint="Zum Beispiel 1 Stunde oder nicht nötig"
+            field="infoDecant"
+            mark={marked("infoDecant")}
+            minLines={1}
+            value={values.infoDecant}
+            onChange={(event) => set("infoDecant", event.target.value)}
+            error={errors.infoDecant}
+            maxLength={LIMITS.infoDecant}
+            autoComplete="off"
+            autoCapitalize="sentences"
+          />
+          <TextAreaField
+            label="Passende Gerichte"
+            hint="Mit Komma getrennt"
+            field="infoFood"
+            mark={marked("infoFood")}
+            minLines={2}
+            value={values.infoFood}
+            onChange={(event) => set("infoFood", event.target.value)}
+            error={errors.infoFood}
+            maxLength={600}
+            autoComplete="off"
+            autoCapitalize="sentences"
+          />
+          <TextField
+            label="Trinken ab"
+            hint="Jahr"
+            field="infoDrinkFrom"
+            mark={marked("infoDrinkFrom")}
+            narrow
+            value={values.infoDrinkFrom}
+            onChange={(event) => set("infoDrinkFrom", event.target.value)}
+            error={errors.infoDrinkFrom}
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={4}
+            autoComplete="off"
+            enterKeyHint="next"
+            className="tabular-nums"
+          />
+          <TextField
+            label="Trinken bis"
+            hint="Jahr"
+            field="infoDrinkUntil"
+            mark={marked("infoDrinkUntil")}
+            narrow
+            value={values.infoDrinkUntil}
+            onChange={(event) => set("infoDrinkUntil", event.target.value)}
+            error={errors.infoDrinkUntil}
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={4}
+            autoComplete="off"
+            enterKeyHint="done"
+            className="tabular-nums"
+          />
+        </div>
+      ) : (
+        <>
+          <p className="text-ink-muted">
+            Beschreibung, Serviertemperatur, passende Gerichte und Trinkfenster. Nach dem
+            Speichern kann die App sie für dich ergänzen.
+          </p>
+          <Button variant="secondary" className="mt-3 w-full" onClick={() => setInfoOpen(true)}>
+            Wein-Info von Hand eintragen
+          </Button>
+        </>
+      )}
+    </Card>
+  );
+
+  // --- Nach «Gekauft → in den Keller»: die Frage zur Merkliste (SPEC §8) ---
+  if (stored && fromWish) {
+    return (
+      <BoughtQuestion
+        wishId={fromWish.id}
+        name={wineFullName({
+          producer: fromWish.values.producer.trim() || null,
+          name: fromWish.values.name,
+          vintage: null,
+        })}
+        onDone={() => router.replace(`/wein/${stored.wineId}`)}
+      />
+    );
+  }
+
   // --- Schritte vor dem Formular (SPEC §6) ---
   if (scan.state.phase === "uploading" || scan.state.phase === "reading") {
     return (
@@ -522,7 +854,7 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
     return <ScanChoice wines={scan.state.wines} onChoose={scan.choose} />;
   }
   if (step === "start") {
-    return <ScanStart online={online} onFile={handleFile} onManual={() => setStep("form")} />;
+    return <ScanStart online={online} wish={wish} onFile={handleFile} onManual={() => setStep("form")} />;
   }
 
   return (
@@ -548,9 +880,13 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
             />
           </div>
         </Notice>
+      ) : fromWish ? (
+        <Notice>Die Angaben kommen von deiner Merkliste. Wähle Lagerort und Anzahl, dann speichere.</Notice>
       ) : editing ? null : (
         <p className="text-ink-muted">
-          Nur der Name und die Farbe müssen sein. Alles andere kannst du später ergänzen.
+          {wish
+            ? "Nur der Name muss sein. Alles andere kannst du später ergänzen."
+            : "Nur der Name und die Farbe müssen sein. Alles andere kannst du später ergänzen."}
         </p>
       )}
 
@@ -659,293 +995,26 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
           </div>
         </Card>
 
-        <Card>
-          <CardTitle>Art</CardTitle>
-          <div className="mt-3">
-            <ChoiceGroup
-              legend="Farbe"
-              field="color"
-              options={COLOR_OPTIONS}
-              value={values.color}
-              onChange={(color) => set("color", color)}
-              error={errors.color}
-              hint={marked("color") ? `Vom Etikett gelesen, ${CHECK_MARK}` : undefined}
-            />
-            <div className="mt-3">
-              <CheckboxField
-                label="Schaumwein"
-                hint={marked("sparkling") ? `Vom Etikett gelesen, ${CHECK_MARK}` : undefined}
-                checked={values.sparkling}
-                onChange={(event) => set("sparkling", event.target.checked)}
-              />
-              <CheckboxField
-                label="Süsswein"
-                hint={marked("sweet") ? `Vom Etikett gelesen, ${CHECK_MARK}` : undefined}
-                checked={values.sweet}
-                onChange={(event) => set("sweet", event.target.checked)}
-              />
-              <CheckboxField
-                label="Im Eichenfass ausgebaut"
-                hint={
-                  marked("oaked")
-                    ? `Vom Etikett gelesen, ${CHECK_MARK}`
-                    : "Bei Weisswein wichtig für das Glas"
-                }
-                checked={values.oaked === "ja"}
-                onChange={(event) => set("oaked", event.target.checked ? "ja" : "")}
-              />
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <CardTitle>Herkunft und Rebsorten</CardTitle>
-          <div className="mt-3 space-y-4">
-            <TextField
-              label="Land"
-              field="country"
-              mark={marked("country")}
-              list={`${formId}-countries`}
-              value={values.country}
-              onChange={(event) => set("country", event.target.value)}
-              error={errors.country}
-              maxLength={LIMITS.country}
-              autoComplete="off"
-              autoCapitalize="words"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="next"
-            />
-            <datalist id={`${formId}-countries`}>
-              {COUNTRIES.map((country) => (
-                <option key={country} value={country} />
-              ))}
-            </datalist>
-            <TextField
-              label="Region"
-              hint="Zum Beispiel Wallis oder Toskana"
-              field="region"
-              mark={marked("region")}
-              value={values.region}
-              onChange={(event) => set("region", event.target.value)}
-              error={errors.region}
-              maxLength={LIMITS.region}
-              autoComplete="off"
-              autoCapitalize="words"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="next"
-            />
-            <TextField
-              label="Appellation"
-              hint="Zum Beispiel Pauillac oder Barolo"
-              field="appellation"
-              mark={marked("appellation")}
-              value={values.appellation}
-              onChange={(event) => set("appellation", event.target.value)}
-              error={errors.appellation}
-              maxLength={LIMITS.appellation}
-              autoComplete="off"
-              autoCapitalize="words"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="next"
-            />
-            {/* Zwei Zeilen hoch: Drei Rebsorten haben auf dem Handy in einer Zeile keinen Platz. */}
-            <TextAreaField
-              label="Rebsorten"
-              hint="Mit Komma, die wichtigste zuerst"
-              field="grapes"
-              mark={marked("grapes")}
-              minLines={2}
-              value={values.grapes}
-              onChange={(event) => set("grapes", event.target.value)}
-              error={errors.grapes}
-              maxLength={600}
-              autoComplete="off"
-              autoCapitalize="words"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-          </div>
-        </Card>
-
-        <Card>
-          <CardTitle>Glas</CardTitle>
-          {recommended && glassInput && shownGlass ? (
-            <>
-              <div aria-live="polite">
-                <p className="text-xl font-medium">
-                  <GlassName glass={shownGlass} />
-                </p>
-                <p className="text-ink-muted">
-                  {manual
-                    ? `Deine Wahl, empfohlen wäre ${GLASS_SHORT_NAMES[recommended.glass]}`
-                    : recommended.source === "standard"
-                      ? "Nicht auf Riedels Liste. Beim Speichern sucht die App das ähnlichste Glas."
-                      : describeGlassSource(recommended.source, recommended.match)}
-                </p>
-              </div>
-              <Button
-                variant="secondary"
-                className="mt-3 w-full"
-                aria-expanded={choosingGlass}
-                onClick={() => setChoosingGlass((open) => !open)}
-              >
-                {choosingGlass ? "Auswahl schliessen" : "Anderes Glas wählen"}
-              </Button>
-              {choosingGlass ? (
-                <fieldset className="mt-3 min-w-0">
-                  <legend className="font-medium">Welches Glas soll es sein?</legend>
-                  <div className="mt-1 divide-y divide-line">
-                    {GLASS_KEYS.map((glass) => (
-                      <label key={glass} className="flex min-h-12 cursor-pointer items-center gap-3 py-2">
-                        <input
-                          type="radio"
-                          name={`${formId}-glass`}
-                          checked={shownGlass === glass}
-                          onChange={() => set("glass", glass === recommended.glass ? "" : glass)}
-                          className="size-7 shrink-0 accent-ink"
-                        />
-                        <span className="min-w-0">
-                          {GLASS_SHORT_NAMES[glass]}
-                          {glass === recommended.glass ? (
-                            <>
-                              {" "}
-                              <span className="block text-ink-muted">Empfehlung</span>
-                            </>
-                          ) : null}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              ) : null}
-              {target ? (
-                <CheckboxField
-                  className="mt-3"
-                  label={`Für alle ${target.label} merken`}
-                  hint={describeRuleScope(target, glassInput)}
-                  checked={values.rememberGlass}
-                  onChange={(event) => set("rememberGlass", event.target.checked)}
-                />
-              ) : null}
-            </>
-          ) : (
-            <p className="text-ink-muted">Sobald die Farbe gewählt ist, steht hier das passende Glas</p>
-          )}
-        </Card>
-
-        <Card>
-          <CardTitle>Bestand</CardTitle>
-          <div data-field="stock" className="mt-3">
-            {values.stock.length === 0 ? (
-              <p className="text-ink-muted">Zurzeit liegt nirgends eine Flasche</p>
-            ) : null}
-            {values.stock.map((row, index) => (
-              <div
-                key={index}
-                data-field={`stock.${index}`}
-                className={index > 0 ? "mt-5 space-y-4 border-t border-line pt-5" : "space-y-4"}
-              >
-                <SelectField
-                  label="Lagerort"
-                  value={row.locationId}
-                  onChange={(event) =>
-                    setStock((rows) =>
-                      rows.map((item, at) => (at === index ? { ...item, locationId: event.target.value } : item)),
-                    )
-                  }
-                >
-                  {locations.map((location) => (
-                    <option
-                      key={location.id}
-                      value={location.id}
-                      disabled={values.stock.some(
-                        (other, at) => at !== index && other.locationId === location.id,
-                      )}
-                    >
-                      {location.name}
-                    </option>
-                  ))}
-                </SelectField>
-                <Stepper
-                  label="Anzahl Flaschen"
-                  value={row.count}
-                  onChange={(count) =>
-                    setStock((rows) => rows.map((item, at) => (at === index ? { ...item, count } : item)))
-                  }
-                  invalid={Boolean(stockError(index))}
-                  describedBy={stockError(index) ? `${formId}-stock-${index}` : undefined}
-                />
+        {wish ? (
+          <>
+            <Card>
+              <CardTitle>Entdeckt</CardTitle>
+              <div className="mt-3 space-y-4">
                 <TextField
-                  label="Wo genau"
-                  hint="Zum Beispiel Keller, Regal 2"
-                  value={row.detail}
-                  onChange={(event) =>
-                    setStock((rows) =>
-                      rows.map((item, at) => (at === index ? { ...item, detail: event.target.value } : item)),
-                    )
-                  }
-                  maxLength={LIMITS.detail}
-                  autoComplete="off"
-                  autoCapitalize="sentences"
-                  enterKeyHint="done"
-                />
-                <FieldError id={`${formId}-stock-${index}`} message={stockError(index)} />
-                {values.stock.length > 1 ? (
-                  <Button
-                    variant="secondary"
-                    className="w-full"
-                    onClick={() => setStock((rows) => rows.filter((_, at) => at !== index))}
-                  >
-                    {`${locations.find((location) => location.id === row.locationId)?.name ?? "Diesen Ort"} entfernen`}
-                  </Button>
-                ) : null}
-              </div>
-            ))}
-            <FieldError message={errors.stock} />
-            {freeLocation ? (
-              <Button
-                variant="secondary"
-                className="mt-5 w-full"
-                onClick={() =>
-                  setStock((rows) => [...rows, { locationId: freeLocation.id, count: "1", detail: "" }])
-                }
-              >
-                {values.stock.length > 0 ? "Weiteren Ort hinzufügen" : "Lagerort hinzufügen"}
-              </Button>
-            ) : null}
-          </div>
-        </Card>
-
-        <Card>
-          <CardTitle>Gekauft oder geschenkt</CardTitle>
-          <div className="mt-3 space-y-4">
-            <ChoiceGroup
-              legend="Gekauft oder geschenkt"
-              legendHidden
-              options={SOURCE_OPTIONS}
-              value={values.sourceType}
-              onChange={(sourceType) => set("sourceType", sourceType)}
-            />
-            {bought ? (
-              <>
-                <TextField
-                  label="Gekauft bei"
+                  label="Wo entdeckt"
+                  hint="Zum Beispiel ein Restaurant oder bei Freunden"
                   field="purchasedAt"
                   value={values.purchasedAt}
                   onChange={(event) => set("purchasedAt", event.target.value)}
                   error={errors.purchasedAt}
                   maxLength={LIMITS.purchasedAt}
                   autoComplete="off"
-                  autoCapitalize="words"
-                  autoCorrect="off"
-                  spellCheck={false}
+                  autoCapitalize="sentences"
                   enterKeyHint="next"
                 />
                 <TextField
-                  label="Preis pro Flasche in CHF"
+                  label="Preis in CHF"
+                  hint="Was die Flasche dort gekostet hat"
                   field="purchasePrice"
                   narrow
                   value={values.purchasePrice}
@@ -957,145 +1026,269 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
                   enterKeyHint="done"
                   className="tabular-nums"
                 />
-              </>
-            ) : (
-              <TextField
-                label="Geschenkt von"
-                field="giftFrom"
-                value={values.giftFrom}
-                onChange={(event) => set("giftFrom", event.target.value)}
-                error={errors.giftFrom}
-                maxLength={LIMITS.giftFrom}
-                autoComplete="off"
-                autoCapitalize="words"
-                autoCorrect="off"
-                spellCheck={false}
-                enterKeyHint="done"
-              />
-            )}
-          </div>
-        </Card>
+                <TextField
+                  label="Shop-Link"
+                  hint="Adresse einer Webseite, auf der es den Wein gibt"
+                  field="buyUrl"
+                  value={values.buyUrl}
+                  onChange={(event) => set("buyUrl", event.target.value)}
+                  error={errors.buyUrl}
+                  type="url"
+                  inputMode="url"
+                  maxLength={LIMITS.buyUrl}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="done"
+                />
+              </div>
+            </Card>
 
-        <Card>
-          <CardTitle>Bewertung und Notizen</CardTitle>
-          <div className="mt-3 space-y-4">
-            <RatingField value={values.rating} onChange={(rating) => set("rating", rating)} />
-            <TextAreaField
-              label="Notizen"
-              field="notes"
-              minLines={4}
-              value={values.notes}
-              onChange={(event) => set("notes", event.target.value)}
-              error={errors.notes}
-              maxLength={LIMITS.notes}
-              autoComplete="off"
-              autoCapitalize="sentences"
-            />
-          </div>
-        </Card>
+            {notesCard}
 
-        <Card>
-          <CardTitle>Wein-Info</CardTitle>
-          {infoShown ? (
-            <div className="mt-3 space-y-4">
-              {values.infoAi ? (
-                <p className="text-ink-muted">KI-Einschätzung. Du kannst jede Angabe ändern.</p>
-              ) : null}
-              <TextAreaField
-                label="Beschreibung"
-                field="infoDescription"
-                mark={marked("infoDescription")}
-                minLines={3}
-                value={values.infoDescription}
-                onChange={(event) => set("infoDescription", event.target.value)}
-                error={errors.infoDescription}
-                maxLength={LIMITS.infoDescription}
-                autoComplete="off"
-                autoCapitalize="sentences"
-              />
-              <TextField
-                label="Serviertemperatur"
-                hint="Zum Beispiel 16–18 °C"
-                field="infoServingTemp"
-                mark={marked("infoServingTemp")}
-                value={values.infoServingTemp}
-                onChange={(event) => set("infoServingTemp", event.target.value)}
-                error={errors.infoServingTemp}
-                maxLength={LIMITS.infoServingTemp}
-                autoComplete="off"
-                enterKeyHint="next"
-              />
-              <TextAreaField
-                label="Dekantieren"
-                hint="Zum Beispiel 1 Stunde oder nicht nötig"
-                field="infoDecant"
-                mark={marked("infoDecant")}
-                minLines={1}
-                value={values.infoDecant}
-                onChange={(event) => set("infoDecant", event.target.value)}
-                error={errors.infoDecant}
-                maxLength={LIMITS.infoDecant}
-                autoComplete="off"
-                autoCapitalize="sentences"
-              />
-              <TextAreaField
-                label="Passende Gerichte"
-                hint="Mit Komma getrennt"
-                field="infoFood"
-                mark={marked("infoFood")}
-                minLines={2}
-                value={values.infoFood}
-                onChange={(event) => set("infoFood", event.target.value)}
-                error={errors.infoFood}
-                maxLength={600}
-                autoComplete="off"
-                autoCapitalize="sentences"
-              />
-              <TextField
-                label="Trinken ab"
-                hint="Jahr"
-                field="infoDrinkFrom"
-                mark={marked("infoDrinkFrom")}
-                narrow
-                value={values.infoDrinkFrom}
-                onChange={(event) => set("infoDrinkFrom", event.target.value)}
-                error={errors.infoDrinkFrom}
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={4}
-                autoComplete="off"
-                enterKeyHint="next"
-                className="tabular-nums"
-              />
-              <TextField
-                label="Trinken bis"
-                hint="Jahr"
-                field="infoDrinkUntil"
-                mark={marked("infoDrinkUntil")}
-                narrow
-                value={values.infoDrinkUntil}
-                onChange={(event) => set("infoDrinkUntil", event.target.value)}
-                error={errors.infoDrinkUntil}
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={4}
-                autoComplete="off"
-                enterKeyHint="done"
-                className="tabular-nums"
-              />
-            </div>
-          ) : (
-            <>
-              <p className="text-ink-muted">
-                Beschreibung, Serviertemperatur, passende Gerichte und Trinkfenster. Nach dem
-                Speichern kann die App sie für dich ergänzen.
+            <Card>
+              <CardTitle>Weitere Angaben</CardTitle>
+              <p className={moreSummary ? "" : "text-ink-muted"}>
+                {moreSummary || "Farbe, Herkunft, Rebsorten und Wein-Info"}
               </p>
-              <Button variant="secondary" className="mt-3 w-full" onClick={() => setInfoOpen(true)}>
-                Wein-Info von Hand eintragen
+              <Button
+                variant="secondary"
+                className="mt-3 w-full"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((open) => !open)}
+              >
+                {moreOpen ? "Weitere Angaben ausblenden" : moreSummary ? "Weitere Angaben prüfen" : "Weitere Angaben eintragen"}
               </Button>
-            </>
-          )}
-        </Card>
+            </Card>
+
+            {moreOpen ? (
+              <>
+                {artCard}
+
+                {originCard}
+
+                {infoCard}
+              </>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {artCard}
+
+            {originCard}
+
+            <Card>
+              <CardTitle>Glas</CardTitle>
+              {recommended && glassInput && shownGlass ? (
+                <>
+                  <div aria-live="polite">
+                    <p className="text-xl font-medium">
+                      <GlassName glass={shownGlass} />
+                    </p>
+                    <p className="text-ink-muted">
+                      {manual
+                        ? `Deine Wahl, empfohlen wäre ${GLASS_SHORT_NAMES[recommended.glass]}`
+                        : recommended.source === "standard"
+                          ? "Nicht auf Riedels Liste. Beim Speichern sucht die App das ähnlichste Glas."
+                          : describeGlassSource(recommended.source, recommended.match)}
+                    </p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    className="mt-3 w-full"
+                    aria-expanded={choosingGlass}
+                    onClick={() => setChoosingGlass((open) => !open)}
+                  >
+                    {choosingGlass ? "Auswahl schliessen" : "Anderes Glas wählen"}
+                  </Button>
+                  {choosingGlass ? (
+                    <fieldset className="mt-3 min-w-0">
+                      <legend className="font-medium">Welches Glas soll es sein?</legend>
+                      <div className="mt-1 divide-y divide-line">
+                        {GLASS_KEYS.map((glass) => (
+                          <label key={glass} className="flex min-h-12 cursor-pointer items-center gap-3 py-2">
+                            <input
+                              type="radio"
+                              name={`${formId}-glass`}
+                              checked={shownGlass === glass}
+                              onChange={() => set("glass", glass === recommended.glass ? "" : glass)}
+                              className="size-7 shrink-0 accent-ink"
+                            />
+                            <span className="min-w-0">
+                              {GLASS_SHORT_NAMES[glass]}
+                              {glass === recommended.glass ? (
+                                <>
+                                  {" "}
+                                  <span className="block text-ink-muted">Empfehlung</span>
+                                </>
+                              ) : null}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  ) : null}
+                  {target ? (
+                    <CheckboxField
+                      className="mt-3"
+                      label={`Für alle ${target.label} merken`}
+                      hint={describeRuleScope(target, glassInput)}
+                      checked={values.rememberGlass}
+                      onChange={(event) => set("rememberGlass", event.target.checked)}
+                    />
+                  ) : null}
+                </>
+              ) : (
+                <p className="text-ink-muted">Sobald die Farbe gewählt ist, steht hier das passende Glas</p>
+              )}
+            </Card>
+
+            <Card>
+              <CardTitle>Bestand</CardTitle>
+              <div data-field="stock" className="mt-3">
+                {values.stock.length === 0 ? (
+                  <p className="text-ink-muted">Zurzeit liegt nirgends eine Flasche</p>
+                ) : null}
+                {values.stock.map((row, index) => (
+                  <div
+                    key={index}
+                    data-field={`stock.${index}`}
+                    className={index > 0 ? "mt-5 space-y-4 border-t border-line pt-5" : "space-y-4"}
+                  >
+                    <SelectField
+                      label="Lagerort"
+                      value={row.locationId}
+                      onChange={(event) =>
+                        setStock((rows) =>
+                          rows.map((item, at) => (at === index ? { ...item, locationId: event.target.value } : item)),
+                        )
+                      }
+                    >
+                      {locations.map((location) => (
+                        <option
+                          key={location.id}
+                          value={location.id}
+                          disabled={values.stock.some(
+                            (other, at) => at !== index && other.locationId === location.id,
+                          )}
+                        >
+                          {location.name}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <Stepper
+                      label="Anzahl Flaschen"
+                      value={row.count}
+                      onChange={(count) =>
+                        setStock((rows) => rows.map((item, at) => (at === index ? { ...item, count } : item)))
+                      }
+                      invalid={Boolean(stockError(index))}
+                      describedBy={stockError(index) ? `${formId}-stock-${index}` : undefined}
+                    />
+                    <TextField
+                      label="Wo genau"
+                      hint="Zum Beispiel Keller, Regal 2"
+                      value={row.detail}
+                      onChange={(event) =>
+                        setStock((rows) =>
+                          rows.map((item, at) => (at === index ? { ...item, detail: event.target.value } : item)),
+                        )
+                      }
+                      maxLength={LIMITS.detail}
+                      autoComplete="off"
+                      autoCapitalize="sentences"
+                      enterKeyHint="done"
+                    />
+                    <FieldError id={`${formId}-stock-${index}`} message={stockError(index)} />
+                    {values.stock.length > 1 ? (
+                      <Button
+                        variant="secondary"
+                        className="w-full"
+                        onClick={() => setStock((rows) => rows.filter((_, at) => at !== index))}
+                      >
+                        {`${locations.find((location) => location.id === row.locationId)?.name ?? "Diesen Ort"} entfernen`}
+                      </Button>
+                    ) : null}
+                  </div>
+                ))}
+                <FieldError message={errors.stock} />
+                {freeLocation ? (
+                  <Button
+                    variant="secondary"
+                    className="mt-5 w-full"
+                    onClick={() =>
+                      setStock((rows) => [...rows, { locationId: freeLocation.id, count: "1", detail: "" }])
+                    }
+                  >
+                    {values.stock.length > 0 ? "Weiteren Ort hinzufügen" : "Lagerort hinzufügen"}
+                  </Button>
+                ) : null}
+              </div>
+            </Card>
+
+            <Card>
+              <CardTitle>Gekauft oder geschenkt</CardTitle>
+              <div className="mt-3 space-y-4">
+                <ChoiceGroup
+                  legend="Gekauft oder geschenkt"
+                  legendHidden
+                  options={SOURCE_OPTIONS}
+                  value={values.sourceType}
+                  onChange={(sourceType) => set("sourceType", sourceType)}
+                />
+                {bought ? (
+                  <>
+                    <TextField
+                      label="Gekauft bei"
+                      field="purchasedAt"
+                      value={values.purchasedAt}
+                      onChange={(event) => set("purchasedAt", event.target.value)}
+                      error={errors.purchasedAt}
+                      maxLength={LIMITS.purchasedAt}
+                      autoComplete="off"
+                      autoCapitalize="words"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                    />
+                    <TextField
+                      label="Preis pro Flasche in CHF"
+                      field="purchasePrice"
+                      narrow
+                      value={values.purchasePrice}
+                      onChange={(event) => set("purchasePrice", event.target.value)}
+                      error={errors.purchasePrice}
+                      inputMode="decimal"
+                      maxLength={12}
+                      autoComplete="off"
+                      enterKeyHint="done"
+                      className="tabular-nums"
+                    />
+                  </>
+                ) : (
+                  <TextField
+                    label="Geschenkt von"
+                    field="giftFrom"
+                    value={values.giftFrom}
+                    onChange={(event) => set("giftFrom", event.target.value)}
+                    error={errors.giftFrom}
+                    maxLength={LIMITS.giftFrom}
+                    autoComplete="off"
+                    autoCapitalize="words"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="done"
+                  />
+                )}
+              </div>
+            </Card>
+
+            {notesCard}
+
+            {infoCard}
+          </>
+        )}
       </fieldset>
 
       {!online ? (
@@ -1134,7 +1327,9 @@ function Fields({ locations, rules, editing, photoUrls }: WineFormProps) {
           question={
             editing
               ? "Änderungen verwerfen? Der Wein bleibt, wie er gespeichert ist."
-              : "Eingaben verwerfen? Was du eingetippt hast, geht verloren."
+              : fromWish
+                ? "Änderungen verwerfen? Der Wein bleibt auf der Merkliste."
+                : "Eingaben verwerfen? Was du eingetippt hast, geht verloren."
           }
           confirmLabel="Ja, verwerfen"
           cancelLabel="Weiter bearbeiten"
@@ -1160,6 +1355,96 @@ function ScanRetry({ label, disabled, onRetry }: { label: string; disabled: bool
     >
       {label}
     </Button>
+  );
+}
+
+/**
+ * «Gekauft → in den Keller» (SPEC §8): Der Wein ist im Keller gespeichert. Jetzt die
+ * Rückfrage, ob er von der Merkliste verschwinden soll. Die Frage steht dort, wo eben
+ * «Speichern» angetippt wurde – ein Tipp auf eine Antwort zählt erst nach einem Moment.
+ */
+function BoughtQuestion({ wishId, name, onDone }: { wishId: string; name: string; onDone: () => void }) {
+  const id = useId();
+  const group = useRef<HTMLDivElement>(null);
+  const settled = useSettled();
+  const [pending, startTransition] = useTransition();
+  const [leaving, setLeaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    group.current?.focus({ preventScroll: true });
+  }, []);
+
+  function remove() {
+    if (pending || leaving) return;
+    if (!navigator.onLine) {
+      setError(WINE_MESSAGES.unreachable);
+      return;
+    }
+    setError(null);
+    startTransition(async () => {
+      let message: string | null = null;
+      try {
+        const result = await removeBoughtWish(wishId);
+        if (!result.ok) message = result.message;
+      } catch (thrown) {
+        unstable_rethrow(thrown);
+        message = WINE_MESSAGES.unreachable;
+      }
+      startTransition(() => {
+        if (message) {
+          setError(message);
+          return;
+        }
+        setLeaving(true);
+        onDone();
+      });
+    });
+  }
+
+  const busy = pending || leaving;
+  return (
+    <div ref={group} tabIndex={-1} role="group" aria-labelledby={id} className="space-y-5 outline-none">
+      <div>
+        <h2 id={id} className="text-xl font-medium">
+          Der Wein ist im Keller. Von der Merkliste entfernen?
+        </h2>
+        <p className="mt-1 text-ink-muted">«{name}» steht noch auf deiner Merkliste.</p>
+      </div>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <div className="space-y-3">
+        {/* Beide Antworten gleich gewichtet: Keine gefüllte Schaltfläche für etwas, das entfernt. */}
+        <Button
+          variant="secondary"
+          className="w-full"
+          disabled={busy}
+          onClick={(event) => {
+            if (settled(event)) remove();
+          }}
+        >
+          {pending ? (
+            <>
+              <SpinnerIcon className="size-6" />
+              Wird entfernt …
+            </>
+          ) : (
+            "Ja, von der Merkliste entfernen"
+          )}
+        </Button>
+        <Button
+          variant="secondary"
+          className="w-full"
+          disabled={busy}
+          onClick={(event) => {
+            if (!settled(event)) return;
+            setLeaving(true);
+            onDone();
+          }}
+        >
+          Nein, auf der Merkliste lassen
+        </Button>
+      </div>
+    </div>
   );
 }
 

@@ -22,7 +22,8 @@ export function Bottle({
   label,
   className = "",
 }: {
-  color: WineColor;
+  /** `null`: Farbe unbekannt (Merkliste) – die Kapsel bleibt ohne Farbe */
+  color: WineColor | null;
   label: string;
   className?: string;
 }) {
@@ -40,7 +41,7 @@ export function Bottle({
       <g transform="rotate(-90)">
         <path d={BOTTLE} {...LINE} />
         <rect {...LABEL} {...LINE} className="fill-surface" />
-        <path d={CAPSULE} {...LINE} className={CAPSULE_COLOR[color]} />
+        <path d={CAPSULE} {...LINE} className={color ? CAPSULE_COLOR[color] : "fill-surface"} />
       </g>
       {/* Regalbrett, auf dem sie steht */}
       <path d={`M${-BOTTLE_RADIUS - PAD} 0H${BOTTLE_RADIUS + PAD}`} {...LINE} />

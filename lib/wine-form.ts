@@ -1,4 +1,5 @@
-// Das Formular «Wein erfassen» und «Wein bearbeiten» ohne Oberfläche: welche Angaben es
+// Das Formular «Wein erfassen» und «Wein bearbeiten» ohne Oberfläche – und dasselbe in
+// kurz für die Merkliste («Wein merken», siehe lib/wish.ts): welche Angaben es
 // gibt, wie Eingaben gelesen und geprüft werden und was davon in die Datenbank geht.
 // Läuft im Browser (Prüfung beim Antippen von «Speichern», Glas-Empfehlung live) und
 // auf dem Server (dieselbe Prüfung nochmals – dem Browser wird nichts geglaubt).
@@ -11,6 +12,7 @@ import {
   type WineForGlass,
 } from "@/lib/glasses";
 import type { Database } from "@/lib/supabase/database.types";
+import { normalizeShopUrl } from "@/lib/buy-links";
 import { formatAmount } from "@/lib/wine-text";
 
 export type SourceType = Database["public"]["Enums"]["source_type"];
@@ -44,6 +46,8 @@ export type WineFormValues = {
   purchasedAt: string;
   purchasePrice: string;
   giftFrom: string;
+  /** Nur Merkliste: eigener Shop-Link. Dort stehen «wo entdeckt» und «Preis gesehen» in `purchasedAt` und `purchasePrice`. */
+  buyUrl: string;
   /** 0 = keine Bewertung */
   rating: number;
   notes: string;
@@ -143,6 +147,18 @@ export type WineInfoInput = {
  */
 export type WineFormErrors = Record<string, string>;
 
+/** Was das Formular der Merkliste ergibt: Die Farbe darf fehlen, Bestand gibt es keinen. */
+export type WishInput = Omit<WineInput, "color" | "source_type" | "purchased_at" | "purchase_price" | "gift_from"> & {
+  color: WineColor | null;
+  seen_at: string | null;
+  price_seen: number | null;
+  buy_url: string | null;
+};
+
+export type ParsedWishForm =
+  | { ok: true; wish: WishInput; info: WineInfoInput; photoPath: string | null }
+  | { ok: false; errors: WineFormErrors };
+
 export type ParsedWineForm =
   | {
       ok: true;
@@ -169,6 +185,7 @@ export const LIMITS = {
   grape: 60,
   purchasedAt: 200,
   giftFrom: 200,
+  buyUrl: 2000,
   detail: 200,
   notes: 4000,
   infoDescription: 1000,
@@ -205,6 +222,7 @@ export function emptyWineForm(locationIds: readonly string[]): WineFormValues {
     purchasedAt: "",
     purchasePrice: "",
     giftFrom: "",
+    buyUrl: "",
     rating: 0,
     notes: "",
     stock: locationIds.length > 0 ? [{ locationId: locationIds[0], count: "1", detail: "" }] : [],
@@ -258,6 +276,7 @@ export function coerceWineFormValues(raw: unknown): WineFormValues {
     purchasedAt: text(input.purchasedAt),
     purchasePrice: text(input.purchasePrice, 40),
     giftFrom: text(input.giftFrom),
+    buyUrl: text(input.buyUrl, 4000),
     rating: rating >= 1 && rating <= 5 ? rating : 0,
     notes: text(input.notes, 20_000),
     stock: rows.map((row) => {
@@ -381,6 +400,7 @@ export const FORM_MESSAGES = {
   drinkFormat: "Bitte gib das Jahr mit vier Ziffern ein, zum Beispiel 2030.",
   drinkRange: "Dieses Jahr kann nicht stimmen. Bitte prüfe die Jahreszahl.",
   drinkOrder: "Das Trinkfenster endet vor seinem Anfang. Bitte prüfe die beiden Jahre.",
+  buyUrl: "Das ist keine Adresse einer Webseite. Sie sieht zum Beispiel so aus: weinhandlung.ch/mein-wein",
 } as const;
 
 /**
@@ -392,7 +412,75 @@ export function parseWineForm(
   values: WineFormValues,
   options: { mode: "create" | "edit"; locationIds: readonly string[]; currentYear: number },
 ): ParsedWineForm {
+  const parsed = parseFields(values, options);
+  if (!parsed.ok) return parsed;
+  const { color } = parsed.wine;
+  // Ohne Farbe kommt parseFields in diesen beiden Arten nicht bis hierher.
+  if (color === null) return { ok: false, errors: { color: FORM_MESSAGES.color } };
+  return {
+    ok: true,
+    wine: { ...parsed.wine, color },
+    stock: parsed.stock,
+    glass: parsed.glass,
+    rememberGlass: parsed.rememberGlass,
+    info: parsed.info,
+    photoPath: parsed.photoPath,
+  };
+}
+
+/**
+ * Liest und prüft das kurze Formular der Merkliste (SPEC §8): Nur der Name muss sein.
+ * Wo der Wein entdeckt wurde und was er dort kostete, steht in den Feldern
+ * `purchasedAt` und `purchasePrice` – beim Kauf werden daraus «Gekauft bei» und «Preis».
+ */
+export function parseWishForm(values: WineFormValues, options: { currentYear: number }): ParsedWishForm {
+  const parsed = parseFields({ ...values, sourceType: "gekauft" }, { mode: "wish", locationIds: [], ...options });
+  if (!parsed.ok) return parsed;
+  const wine = parsed.wine;
+  return {
+    ok: true,
+    wish: {
+      producer: wine.producer,
+      name: wine.name,
+      vintage: wine.vintage,
+      country: wine.country,
+      region: wine.region,
+      appellation: wine.appellation,
+      grapes: wine.grapes,
+      color: wine.color,
+      sparkling: wine.sparkling,
+      sweet: wine.sweet,
+      oaked: wine.oaked,
+      rating: wine.rating,
+      notes: wine.notes,
+      seen_at: wine.purchased_at,
+      price_seen: wine.purchase_price,
+      buy_url: parsed.buyUrl,
+    },
+    info: parsed.info,
+    photoPath: parsed.photoPath,
+  };
+}
+
+type ParsedFields =
+  | {
+      ok: true;
+      wine: Omit<WineInput, "color"> & { color: WineColor | null };
+      stock: StockInput[];
+      glass: GlassKey | "";
+      rememberGlass: boolean;
+      info: WineInfoInput;
+      photoPath: string | null;
+      buyUrl: string | null;
+    }
+  | { ok: false; errors: WineFormErrors };
+
+function parseFields(
+  values: WineFormValues,
+  options: { mode: "create" | "edit" | "wish"; locationIds: readonly string[]; currentYear: number },
+): ParsedFields {
   const errors: WineFormErrors = {};
+  const wish = options.mode === "wish";
 
   const limited = (field: keyof typeof LIMITS & keyof WineFormValues, value: string | null) => {
     if (value && value.length > LIMITS[field]) errors[field] = TOO_LONG(LIMITS[field]);
@@ -412,7 +500,14 @@ export function parseWineForm(
   const giftFrom = bought ? null : limited("giftFrom", line(values.giftFrom));
 
   if (!name) errors.name = FORM_MESSAGES.name;
-  if (!values.color) errors.color = FORM_MESSAGES.color;
+  if (!values.color && !wish) errors.color = FORM_MESSAGES.color;
+
+  let buyUrl: string | null = null;
+  if (wish && values.buyUrl.trim() !== "") {
+    buyUrl = normalizeShopUrl(values.buyUrl);
+    if (!buyUrl) errors.buyUrl = FORM_MESSAGES.buyUrl;
+    else if (buyUrl.length > LIMITS.buyUrl) errors.buyUrl = TOO_LONG(LIMITS.buyUrl);
+  }
 
   let vintage: number | null = null;
   const vintageText = values.vintage.trim();
@@ -443,7 +538,8 @@ export function parseWineForm(
 
   const stock: StockInput[] = [];
   const used = new Set<string>();
-  values.stock.forEach((row, index) => {
+  // Die Merkliste kennt keinen Bestand.
+  (wish ? [] : values.stock).forEach((row, index) => {
     const count = parseCount(row.count);
     const detail = line(row.detail);
     if (!options.locationIds.includes(row.locationId)) {
@@ -512,7 +608,7 @@ export function parseWineForm(
     }
   }
 
-  if (Object.keys(errors).length > 0 || !name || !values.color) {
+  if (Object.keys(errors).length > 0 || !name) {
     return { ok: false, errors };
   }
 
@@ -526,7 +622,7 @@ export function parseWineForm(
       region,
       appellation,
       grapes,
-      color: values.color,
+      color: values.color === "" ? null : values.color,
       sparkling: values.sparkling,
       sweet: values.sweet,
       oaked: values.oaked === "" ? null : values.oaked === "ja",
@@ -551,6 +647,7 @@ export function parseWineForm(
       info_source: hasInfo ? (values.infoAi ? "ki" : "bearbeitet") : null,
     },
     photoPath: values.photoPath.trim() || null,
+    buyUrl,
   };
 }
 
@@ -602,6 +699,60 @@ type WineForForm = WineInput &
     label_photo_path: string | null;
   };
 
+/** Ein Eintrag der Merkliste, soweit ihn das Formular braucht. */
+export type WishForForm = WishInput &
+  WineInfoInput & {
+    label_photo_path: string | null;
+  };
+
+/** Füllt das Formular der Merkliste mit einem gespeicherten Eintrag. */
+export function wishToFormValues(wish: WishForForm): WineFormValues {
+  return {
+    ...emptyWineForm([]),
+    producer: wish.producer ?? "",
+    name: wish.name,
+    vintage: wish.vintage === null ? "" : String(wish.vintage),
+    country: wish.country ?? "",
+    region: wish.region ?? "",
+    appellation: wish.appellation ?? "",
+    grapes: wish.grapes.join(", "),
+    color: wish.color ?? "",
+    sparkling: wish.sparkling,
+    sweet: wish.sweet,
+    oaked: wish.oaked === null ? "" : wish.oaked ? "ja" : "nein",
+    purchasedAt: wish.seen_at ?? "",
+    purchasePrice: wish.price_seen === null ? "" : formatAmount(wish.price_seen),
+    buyUrl: wish.buy_url ?? "",
+    rating: wish.rating ?? 0,
+    notes: wish.notes ?? "",
+    photoPath: wish.label_photo_path ?? "",
+    infoDescription: wish.info_description ?? "",
+    infoServingTemp: wish.info_serving_temp ?? "",
+    infoDecant: wish.info_decant ?? "",
+    infoFood: wish.info_food.join(", "),
+    infoDrinkFrom: wish.info_drink_from === null ? "" : String(wish.info_drink_from),
+    infoDrinkUntil: wish.info_drink_until === null ? "" : String(wish.info_drink_until),
+    infoAi: wish.info_source === "ki",
+  };
+}
+
+/**
+ * «Gekauft → in den Keller» (SPEC §8): das Formular «Wein erfassen», gefüllt mit dem
+ * gemerkten Wein. Eine Flasche am ersten Lagerort ist vorgeschlagen; «wo entdeckt» und
+ * der gesehene Preis stehen als «Gekauft bei» und «Preis pro Flasche» da. Der eigene
+ * Shop-Link hat im Keller kein Feld – er kommt in die Notizen, damit er nicht verloren geht.
+ */
+export function wishToCellarValues(wish: WishForForm, locationIds: readonly string[]): WineFormValues {
+  const values = wishToFormValues(wish);
+  const link = wish.buy_url ? `Shop: ${wish.buy_url}` : "";
+  return {
+    ...values,
+    stock: emptyWineForm(locationIds).stock,
+    buyUrl: "",
+    notes: [values.notes, link].filter(Boolean).join("\n\n"),
+  };
+}
+
 /**
  * Füllt das Formular mit einem gespeicherten Wein. Im Abschnitt «Bestand» stehen die Orte,
  * an denen Flaschen liegen oder zu denen etwas notiert ist. Ein von Hand gewähltes Glas
@@ -627,6 +778,7 @@ export function wineToFormValues(
     purchasedAt: wine.purchased_at ?? "",
     purchasePrice: wine.purchase_price === null ? "" : formatAmount(wine.purchase_price),
     giftFrom: wine.gift_from ?? "",
+    buyUrl: "",
     rating: wine.rating ?? 0,
     notes: wine.notes ?? "",
     stock: stock
@@ -694,6 +846,8 @@ export function stockChanges(
 
 /** Unter diesem Namen liegt der Entwurf eines neuen Weins im Speicher des Handys. */
 export const NEW_WINE_DRAFT_KEY = "maurice-wein-depot:entwurf:wein-neu";
+/** Und hier der Entwurf eines Weins für die Merkliste. */
+export const NEW_WISH_DRAFT_KEY = "maurice-wein-depot:entwurf:merken";
 
 const DRAFT_VERSION = 1;
 

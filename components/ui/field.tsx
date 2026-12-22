@@ -1,6 +1,6 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
 
-import { AlertIcon } from "@/components/icons";
+import { AlertIcon, ChevronDownIcon } from "@/components/icons";
 
 // Eingabefelder mit Beschriftung, Erläuterung und Fehlermeldung. Alle Felder sind
 // 56 px hoch und gleich breit; die Erläuterung steht über dem Feld, damit die
@@ -150,15 +150,19 @@ export function SelectField({
   const id = useId();
   return (
     <FieldFrame id={id} label={label} hint={hint} error={error} field={field}>
-      <select
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, hint, error)}
-        className={`${FIELD_CLASS} ${className}`}
-        {...props}
-      >
-        {children}
-      </select>
+      {/* Gleiches Feld wie die Textfelder, auf jedem Handy: eigener Winkel statt dem des Systems. */}
+      <div className="relative">
+        <select
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(id, hint, error)}
+          className={`${FIELD_CLASS} appearance-none truncate pr-12 ${className}`}
+          {...props}
+        >
+          {children}
+        </select>
+        <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-4 size-6 -translate-y-1/2 text-ink-muted" />
+      </div>
     </FieldFrame>
   );
 }

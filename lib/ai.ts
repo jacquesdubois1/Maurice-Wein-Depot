@@ -10,6 +10,7 @@ import {
   SCAN_TEXT,
   describeWine,
   glassQuestion,
+  type InfoFacts,
   type WineFacts,
 } from "@/lib/ai-prompts";
 import { readGlassAnswer, type GlassAnswer } from "@/lib/glass-ai";
@@ -75,7 +76,7 @@ export async function scanLabel(
 }
 
 /** Schreibt die Wein-Info zu einem Wein ohne Bild (SPEC §6: «Wein-Info ergänzen»). */
-export async function describeWineInfo(wine: WineFacts): Promise<AiResult<ScannedInfo | null>> {
+export async function describeWineInfo(wine: InfoFacts): Promise<AiResult<ScannedInfo | null>> {
   const result = await ask({
     instructions: INFO_INSTRUCTIONS,
     text: describeWine(wine),

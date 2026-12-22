@@ -67,3 +67,25 @@ export async function deletePhotoFiles(paths: readonly string[]): Promise<void> 
     console.error("Foto nicht gelöscht:", error);
   }
 }
+
+/**
+ * Löscht Fotos, die niemand mehr braucht: Ein Foto, das bei einem Wein im Keller oder bei
+ * einem Eintrag der Merkliste steht, bleibt. Seit «Gekauft → in den Keller» können sich
+ * beide ein Foto teilen. Lässt sich das nicht klären, bleibt das Foto liegen.
+ */
+export async function deleteUnusedPhotos(paths: readonly string[]): Promise<void> {
+  const wanted = [...new Set(paths)];
+  if (wanted.length === 0) return;
+  try {
+    const supabase = await createClient();
+    const [wines, wishes] = await Promise.all([
+      supabase.from("wines").select("label_photo_path").in("label_photo_path", wanted),
+      supabase.from("wishlist").select("label_photo_path").in("label_photo_path", wanted),
+    ]);
+    if (wines.error || wishes.error) return;
+    const used = new Set([...wines.data, ...wishes.data].map((row) => row.label_photo_path));
+    await deletePhotoFiles(wanted.filter((path) => !used.has(path)));
+  } catch (error) {
+    console.error("Foto nicht gelöscht:", error);
+  }
+}

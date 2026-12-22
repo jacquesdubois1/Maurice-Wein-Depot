@@ -94,15 +94,24 @@ export async function themeColors(page) {
 }
 
 /**
- * Vorgaben aus SPEC §9: Schrift mindestens 18 px, Antippbares mindestens 48 px hoch,
- * kein Querscrollen. Dazu zwei Regeln der Gestaltung (CLAUDE.md): keine Schrift fetter
+ * Die App zeigt in der Vorgabe «Normal» alles auf 15/16 der Masse aus SPEC §9
+ * (app/globals.css). Masse in den Prüfläufen damit umrechnen: px(48) = 45.
+ */
+export const SCALE = 15 / 16;
+export const px = (value) => value * SCALE;
+
+/**
+ * Vorgaben aus SPEC §9 in der Darstellung «Normal»: Schrift mindestens 16.9 px (18 px in
+ * «Gross»), Antippbares mindestens 45 px hoch (48 px in «Gross»), kein Querscrollen. Dazu zwei Regeln der Gestaltung (CLAUDE.md): keine Schrift fetter
  * als 500, und das Rot der Marke steht nur im Rahmen, nie im Inhalt (<main>) – auch
  * nicht in einer Zeichnung.
  * Gibt die Verstösse als Liste zurück.
  */
 export async function audit(page) {
   const { brand, brandStrong } = await themeColors(page);
-  return page.evaluate(({ brand, brandStrong }) => {
+  return page.evaluate(({ brand, brandStrong, scale }) => {
+    // «Gross» ist in den Einstellungen wählbar; dann gelten die vollen Masse.
+    const factor = document.documentElement.dataset.text === "gross" ? 1 : scale;
     const problems = [];
     const visible = (el) => {
       const rect = el.getBoundingClientRect();
@@ -124,7 +133,7 @@ export async function audit(page) {
       if (el.closest("script, style, noscript, next-route-announcer, nextjs-portal")) continue;
       const style = getComputedStyle(el);
       const size = parseFloat(style.fontSize);
-      if (size < 18) problems.push(`Schrift ${size}px: «${text.slice(0, 40)}»`);
+      if (size < 18 * factor - 0.01) problems.push(`Schrift ${size}px: «${text.slice(0, 40)}»`);
       const weight = Number(style.fontWeight);
       if (weight > 500) problems.push(`Schrift zu fett (${weight}): «${text.slice(0, 40)}»`);
     }
@@ -138,7 +147,7 @@ export async function audit(page) {
         const label = el.closest("label");
         if (label) rect = label.getBoundingClientRect();
       }
-      if (rect.height < 47.5) {
+      if (rect.height < 48 * factor - 0.5) {
         const what = (el.textContent || el.getAttribute("aria-label") || el.getAttribute("name") || "")
           .trim()
           .slice(0, 30);
@@ -176,14 +185,14 @@ export async function audit(page) {
       }
     }
     return problems;
-  }, { brand, brandStrong });
+  }, { brand, brandStrong, scale: SCALE });
 }
 
 /** Prüft die Vorgaben und meldet das Ergebnis unter dem angegebenen Namen. */
 export async function checkRules(page, name) {
   const problems = await audit(page);
   check(
-    `${name}: Schrift ≥ 18 px und höchstens 500 fett, Antippbares ≥ 48 px, kein Querscrollen, kein Rot im Inhalt`,
+    `${name}: Schrift ≥ 17 px und höchstens 500 fett, Antippbares ≥ 45 px, kein Querscrollen, kein Rot im Inhalt`,
     problems.length === 0,
     problems.join(" | "),
   );

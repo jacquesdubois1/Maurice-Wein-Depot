@@ -25,17 +25,18 @@ fasst die Konventionen zusammen und hält fest, was beim Bauen geprüft und ents
 | 1 | Projekt, `supabase/schema.sql` (Tabellen, RLS, Bucket), Auth, Standard-Lagerorte | Login funktioniert, Uetikon und Bern existieren | abgenommen |
 | 2 | Glas-Logik in `lib/glasses.ts` mit allen Pflicht-Tests | Tests grün, ohne UI | abgenommen |
 | 3 | Keller: Erfassen von Hand, Liste, Detail, Bestand pro Ort, Verschieben, Rückgängig | Ein Wein lässt sich komplett verwalten | abgenommen |
-| 4 | Etikett-Scan mit Wein-Info, Trinkreife-Badge und -Filter, Duplikat-Prüfung, KI-Fallback fürs Glas, Tageslimit | Etikett-Foto füllt Formular und Wein-Info | gebaut, wartet auf OK – **gegen die echte Gemini-API und den echten Supabase-Storage noch nicht geprüft** (siehe «Etikett-Scan») |
-| 5 | Merkliste, Kauf-Links, «in den Keller» | Kompletter Ablauf Restaurant → Keller | offen |
-| 6 | Glas-Finder, Einstellungen, CSV-Export, PWA, Keep-alive-Cron | App auf dem Handy installierbar | offen |
+| 4 | Etikett-Scan mit Wein-Info, Trinkreife-Badge und -Filter, Duplikat-Prüfung, KI-Fallback fürs Glas, Tageslimit | Etikett-Foto füllt Formular und Wein-Info | abgenommen und auf Vercel – der echte Scan nach der Korrektur `033c57b` (Antwort-Schema ohne Grenzen) ist vom Auftraggeber **noch nicht bestätigt** |
+| 5 | Merkliste, Kauf-Links, «in den Keller» | Kompletter Ablauf Restaurant → Keller | gebaut (21.12.2026), wartet auf OK |
+| 6 | Glas-Finder, Einstellungen, CSV-Export, PWA, Keep-alive-Cron | App auf dem Handy installierbar | gebaut (21.12.2026), wartet auf OK – **auf einem echten Handy noch nicht installiert, der Cron bei Vercel noch nicht gelaufen** (braucht `CRON_SECRET` in Vercel) |
 | 7 | `README.md` | Deploy allein möglich | offen |
 
 Das Seed-Skript mit elf Beispielweinen gibt es seit Phase 3: `npm run seed` (nur lokal, eigenes Konto).
 
-**Vorgemerkt (Auftraggeber, 21.12.2026):** Er hat den Skill «Apple_designSkill» geliefert, um das
-Design zu verbessern – anwenden aber **erst, nachdem er die jetzige Version selbst testen konnte**.
-Bis dahin das Design damit nicht anfassen. Das Archiv liegt nicht im Repository; es war ein Upload
-der Sitzung (bei Bedarf neu anfordern).
+**Hosting:** Supabase-Projekt und Vercel (Hobby) laufen; Vercel baut bei jedem Push auf `main`
+automatisch neu. In Vercel gesetzt: `NEXT_PUBLIC_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `GEMINI_API_KEY`; **für Phase 6 kommt `CRON_SECRET` dazu**
+(setzt der Auftraggeber selbst – Geheimnisse nie in den Chat). `GEMINI_MODEL` ist frei wählbar
+(günstiger: `gemini-3.5-flash-lite`; an echten Flaschen vergleichen, bevor es bleibt).
 
 ### Nicht im Umfang – nicht bauen
 
@@ -60,23 +61,26 @@ Lokale Datenbank und Auth ohne Docker (Linux mit Root, z. B. Cloud-Container) �
 ```bash
 tools/local-supabase/start.sh                 # Postgres + Supabase Auth + PostgREST + Storage-Stellvertreter, spielt schema.sql ein
 tools/local-supabase/create-user.sh <e-mail> <passwort>
-node tools/local-supabase/check.mjs           # 86 Prüfungen: RLS, Rechte, Lagerorte, Wein und Bestand, Fotos, Tageslimit
+node tools/local-supabase/check.mjs           # Prüfungen an der Datenbank: RLS, Rechte, Lagerorte, Wein und Bestand, Fotos, Tageslimit
 node tools/local-gemini/server.mjs            # Stellvertreter für die Gemini-API (feste Antworten, kein Gemini) – muss für die Prüfläufe laufen
 npm run seed                                  # Beispieldaten: keller@example.com mit elf Weinen (-- --reset: neu)
 tools/local-supabase/gen-types.sh             # lib/supabase/database.types.ts neu erzeugen
 node tools/browser-checks/phase1.mjs          # Ablauf im Handy-Browser (braucht Playwright, siehe README dort)
 node tools/browser-checks/phase3.mjs          # ein Wein von Anfang bis Ende, zweites Gerät, ohne Netz
 node tools/browser-checks/phase4.mjs          # Foto → Scan → Formular, Wein-Info, Duplikat, KI-Glas, Tageslimit, Störungen
+node tools/browser-checks/phase5.mjs          # Merkliste: merken, Kauf-Links, «Gekauft – in den Keller» mit Rückfrage
+node tools/browser-checks/phase6.mjs          # Glas-Finder, Einstellungen, CSV-Export, installierbare App, ohne Verbindung, Keep-alive
+node tools/icons/make-icons.mjs               # App-Icons aus app/icon.svg neu erzeugen (nur wenn sich das Logo ändert)
 node tools/browser-checks/phones.mjs          # Samsung-Profile hoch und quer, Fingertipps, Dunkelmodus, Tempo
 node tools/browser-checks/dev.mjs             # startet selbst «next dev» und prüft, dass niemand etwas meldet
 ```
 
-Weitere Prüfläufe (Störung bei Supabase, Dauer-Anmeldung auf zwei Geräten), die vier Testkonten und
+Weitere Prüfläufe (Störung bei Supabase, Dauer-Anmeldung auf zwei Geräten), die sechs Testkonten und
 die Variable `SERVER_LOG` stehen in `tools/browser-checks/README.md`. Vor dem Abschluss einer Phase
 alle laufen lassen – `phase4.mjs` und `outage.mjs` nach den anderen, weil sie absichtlich Fehler ins
 Server-Log schreiben. `.env.local` zeigt dafür auf den Stellvertreter (`GEMINI_API_URL`, siehe
-`.env.example`). Das Konto `test@example.com` bleibt leer (leere Zustände), die Beispielweine liegen in
-`keller@example.com`.
+`.env.example`); für den Keep-alive steht dort auch ein `CRON_SECRET` nur zum Testen. Das Konto
+`test@example.com` bleibt leer (leere Zustände), die Beispielweine liegen in `keller@example.com`.
 
 ## Smartphone zuerst – gilt für jeden Bildschirm
 
@@ -105,16 +109,27 @@ Handy gebaut und dort geprüft.
   verkleinern (SPEC §6).
 - **Prüfen:** `node tools/browser-checks/phones.mjs` – Samsung-Profile hoch und quer mit Fingertipps.
   Neue Bildschirme dort aufnehmen.
-- Kommt mit Phase 6 (PWA): Symbol auf dem Startbildschirm, Start ohne Browser-Leiste
-  (`display: standalone`), Hochformat fest (`orientation: portrait`), Hinweis «Keine Verbindung».
+- **Installierbar (Phase 6):** Symbol auf dem Startbildschirm, Start ohne Browser-Leiste
+  (`display: standalone`), Hochformat fest (`orientation: portrait`), Hinweis «Keine Verbindung» –
+  siehe Abschnitt «Installierbare App».
 
 ## Bedienung (SPEC §9) – gilt für jeden Bildschirm
 
 - **Komplett Deutsch, Schweizer Schreibweise («ss» statt Eszett), Du-Form.** Anführungszeichen «so».
   Preise in CHF.
-- **Schrift mindestens 18 px.** `text-base` (18 px) ist die kleinste Grösse; `text-xs`/`text-sm` gibt es
-  absichtlich nicht (siehe `app/globals.css`). Keine festen Pixelgrössen unter 18 px.
-- **Alles Antippbare mindestens 48 px hoch** (`min-h-12`). Knöpfe über `components/ui/button.tsx` (56 px).
+- **Zwei Grössen, eine Regel.** Die SPEC verlangt Schrift ≥ 18 px und Schaltflächen ≥ 48 px. Der
+  Auftraggeber fand das auf seinem iPhone «ein wenig gross» (21.12.2026). Seither rechnet die App
+  alles in `rem`, und `html` steht in `app/globals.css` auf 93.75 % (15 statt 16 px): **«Normal»**
+  = Schrift ≥ 16.9 px, Antippbares ≥ 45 px, Knöpfe 52.5 px – die Masse, die auf dem Handy üblich
+  sind (Apple: 17 pt Text, 44 pt Ziele). **«Gross»** (Einstellungen → Schriftgrösse) stellt `html`
+  auf 100 % zurück: die Masse der SPEC (18 px, 48 px, Knöpfe 56 px) für alle, die es grösser
+  brauchen. Die Wahl gilt pro Gerät (`localStorage`, `lib/text-size.ts`; ein kleines Skript im
+  `<head>` setzt sie vor dem ersten Bild), nicht pro Konto – Vater und Sohn teilen sich das Konto.
+  **Beim Einrichten des Handys des Vaters «Gross» wählen.**
+- **`text-base` ist die kleinste Grösse**; `text-xs`/`text-sm` gibt es absichtlich nicht (siehe
+  `app/globals.css`). Keine festen Pixelgrössen – alles in `rem`, sonst wächst es bei «Gross» nicht mit.
+- **Alles Antippbare mindestens `min-h-12`** (45 px normal, 48 px gross). Knöpfe über
+  `components/ui/button.tsx` (`min-h-14`).
 - **Hoher Kontrast.** Nur die Farben aus `app/globals.css` verwenden; die Kontrastwerte stehen dort.
   Neue Farbpaare erst nachrechnen (Text ≥ 4.5:1, besser ≥ 7:1).
 - **Ein Hauptknopf pro Bildschirm** (`variant="primary"`, Tinte). Alles andere `secondary`,
@@ -164,7 +179,8 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
 - Das Band steht auf jedem Bildschirm oben, auch ausserhalb des App-Rahmens: Fehlerseite und
   «Seite nicht gefunden» nehmen dafür `AppHeader`; die Anmeldung hat das grosse rote Feld.
 - Tab-Leiste unten: weiss mit Haarlinie; aktiver Tab rot auf der Stufe `raised`, die anderen in
-  `ink-muted`.
+  `ink-muted`. Der aktive Tab hebt sich nicht nur durch die Farbe ab (Rot und Grau sind etwa gleich
+  hell): Sein Wort steht in 500 statt 400, sein Symbol ist getönt (`filled` in `components/icons.tsx`).
 - Das Logo bleibt, wie es ist: weiss auf rotem Feld (`components/brand/wordmark.svg`). Nicht umfärben.
 
 **Regeln**
@@ -187,7 +203,9 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
   zwischen Gruppen. Text beginnt links auf einer Linie.
 - **Symbole:** eigener Satz in `components/icons.tsx`, immer 24 px (`size-6`), Strich 1.75, in der
   Farbe des Textes daneben. Kein Symbol als Schmuck (vor Überschriften, über leeren Zuständen, vor
-  Listenzeilen). Neben Text, der umbrechen kann: `h-7 w-6` statt `size-6` – der Kasten ist dann so
+  Listenzeilen). Der Winkel nach rechts am Ende einer Karte in Keller und Merkliste ist kein Schmuck:
+  Er sagt, dass die Karte weiterführt. Auswahlfelder tragen statt dem Pfeil des Systems den eigenen
+  Winkel nach unten (`SelectField`), damit sie auf jedem Handy wie die Textfelder aussehen. Neben Text, der umbrechen kann: `h-7 w-6` statt `size-6` – der Kasten ist dann so
   hoch wie eine Zeile, das Symbol sitzt mittig auf der ersten (Beispiel `components/ui/notice.tsx`).
 - **Texte:** keine Ausrufezeichen, keine Werbesprache. Überschriften, Beschriftungen, Knöpfe und
   einzeilige Erläuterungen ohne Schlusspunkt; nur Text aus mehreren Sätzen und Meldungen behalten
@@ -212,12 +230,39 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
 kein Rot der Marke im Inhalt, auch nicht als Fläche oder Strich einer Zeichnung – auf jedem
 geprüften Bildschirm (`lib.mjs`); der Rahmen «Rot nur oben» und dass die Zeichnungen in ihre Karte
 passen in `phones.mjs`. Die Masse der Gläser prüft `lib/glass-shapes.test.ts`. Aus «Bedienung»
-gemessen: Schrift mindestens 18 px, Antippbares mindestens 48 px, kein Querscrollen (`lib.mjs`),
+gemessen: Schrift mindestens 18 px und Antippbares mindestens 48 px mal 15/16 (bei «Gross» die vollen Werte), kein Querscrollen (`lib.mjs`),
 dazu seit Phase 3, dass «Rückgängig» nie auf der bedienten Zeile liegt (`phones.mjs`) und dass
 ein sofortiger zweiter Tipp keine Rückfrage beantwortet (`phase1.mjs`, `phase3.mjs`, für die
 Duplikat-Frage `phase4.mjs`). Abstände,
 Texte, Ecken und Symbole prüft kein Skript: beim Bauen selbst einhalten und neue Bildschirme auf
 dem Handy-Profil ansehen. Nicht nachstellen lässt sich die echte Bildschirmtastatur des Handys.
+
+**Durchsicht nach Apples Richtlinien** (21.12.2026, auf Wunsch des Auftraggebers; Grundlage: die
+mitgegebene Sammlung der Human Interface Guidelines, Urteil «gut», zehn Punkte)
+
+Umgesetzt – und so soll es bleiben:
+
+- Aktiver Tab nicht nur über die Farbe (oben, «Rahmen»).
+- Karten in Keller und Merkliste enden mit dem Winkel nach rechts.
+- Der runde Knopf «Wein erfassen» ist so hoch wie alle Knöpfe (`min-h-14`) und tritt zur Seite,
+  solange auf der Seite etwas aufgeklappt ist (die Filter): Die Seite trägt `group`, der Knopf
+  `group-has-[button[aria-expanded=true]]:hidden`. Geprüft in `phones.mjs`.
+- Ansicht eines Weins (Keller und Merkliste): **erst Produzent und Name, dann das grosse Foto.**
+  Wer von der Liste kommt, liest zuerst, wo er ist. Geprüft in `phase5.mjs`.
+- `GlassName`: Die Serie «RIEDEL Performance» steht klein darüber, das Glas ist die Hauptzeile. In
+  der Liste der sechs Gläser im Glas-Finder fällt die Serie weg (`series={false}`), sie steht im Satz
+  darüber.
+- Auswahlfelder mit eigenem Winkel (oben, «Symbole»).
+- Einstellungen: «Schriftgrösse» zuoberst, dann Lagerorte, Glas-Regeln, Daten sichern, App auf dem
+  Handy, Konto.
+- Rückfrage «Von der Merkliste entfernen?»: beide Antworten als Nebenknopf. Keine gefüllte
+  Schaltfläche für etwas, das entfernt.
+
+Bewusst nicht umgesetzt (dem Auftraggeber als Möglichkeit genannt, nicht ohne sein Wort bauen):
+
+- «Gross» noch grösser (112.5 %): «Gross» ist das Mass der SPEC und auf allen Breiten geprüft.
+- Das lange Formular «Wein erfassen» in aufklappbare Teile gliedern: abgenommener Stand aus
+  Phase 3 und 4.
 
 ## Sicherheit und Betrieb (SPEC §4)
 
@@ -235,7 +280,9 @@ So ist das umgesetzt – beim Weiterbauen einhalten:
 
 - `proxy.ts` (Next 16: ersetzt `middleware.ts`) erneuert vor jeder Anfrage die Sitzung und lässt ohne
   Login nur `/login` durch; `/api/*` bekommt dann 401. Die Regeln stehen in `lib/access.ts` (getestet).
-  **Neue öffentliche Pfade** (Phase 6: `/api/keepalive`, Manifest, Service Worker) dort eintragen.
+  Öffentlich sind seit Phase 6 ausser `/login` nur `/api/keepalive` (weist sich mit `CRON_SECRET`
+  aus), `/manifest.webmanifest` und `/sw.js` (beide ohne Daten des Kontos). Weitere öffentliche
+  Pfade nur dort eintragen, mit Test in `lib/access.test.ts`.
 - `proxy.ts` allein ist kein Schutz: **Jede Seite, jede Server Action und jeder Route Handler, die Daten
   lesen oder ändern, ruft zuerst `requireUser()` aus `lib/auth.ts` auf.**
 - Serverseitig immer `supabase.auth.getClaims()`, nie `getSession()`.
@@ -329,18 +376,23 @@ Entscheide, die über den Wortlaut der SPEC hinausgehen (21.12.2026, dem Auftrag
   zählt nur, wenn es den Eintrag auf Riedels Liste gibt, und wird dann im Wortlaut der Liste
   angezeigt (`readGlassAnswer`). Ob Eintrag und Glas zusammenpassen, wird nicht erzwungen.
 
-Offen für die nächsten Phasen:
-
-- Phase 5/6: Merkliste ohne Farbe und Glas-Finder mit freiem Text – `matchRiedelList` je Farbe
-  aufrufen und Treffer über `fallback` weglassen, solange die Farbe nicht bekannt ist.
+**Ohne Farbe** (Phase 5/6, `lib/glass-finder.ts`): Auf der Merkliste darf die Farbe fehlen, und der
+Glas-Finder bekommt nur freien Text. Dann wird dieselbe Logik für jede Farbe (und jede Art Wein)
+einmal gefragt; Treffer über den Auffang-Eintrag «Rosé» (`fallback`) zählen nicht. Merkliste
+(`glassWithoutColor`): ein Glas nur, wenn alle Farben, die etwas finden, dasselbe nennen – sonst
+keines, mit dem Hinweis, die Farbe zu ergänzen; die KI wird ohne Farbe nie gefragt. Glas-Finder
+(`findGlasses`): alle unterschiedlichen Treffer untereinander («Es kommt auf den Wein an»).
+Nach jeder neuen, geänderten oder gelöschten Regel führt `lib/glass-sync.ts` Keller **und**
+Merkliste nach.
 
 ## Keller (SPEC §8) – so ist er gebaut
 
 Phase 3 war «von Hand»; Foto, Scan, Wein-Info, Trinkreife und Duplikat-Prüfung kamen mit Phase 4
 (Abschnitt «Etikett-Scan» unten). Hat ein Wein kein Foto, steht auf Karte und Wein-Seite die
 Zeichnung einer stehenden Flasche; ihre Kapsel trägt die Farbe des Weins
-(`components/drawings/bottle.tsx`). «Nachkaufen» kommt mit Phase 5, Lagerorte und Regeln verwalten
-mit Phase 6.
+(`components/drawings/bottle.tsx`). «Nachkaufen» (Phase 5) und das Verwalten von Lagerorten und
+Regeln (Phase 6) stehen in den Abschnitten «Merkliste und Kauf-Links» und «Glas-Finder,
+Einstellungen, Export».
 
 **Daten**
 
@@ -477,11 +529,89 @@ Wein hast du schon. Bestand erhöhen?» – «Ja, Bestand erhöhen» bucht die F
 zum vorhandenen Wein (`add_bottles`), «Nein, zurück zum Formular» ändert nichts. Einen zweiten
 Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
 
-**Nicht gebaut, für später vorgemerkt**
+## Merkliste und Kauf-Links (SPEC §8) – so ist es gebaut (Phase 5)
 
-- Phase 6: Kommt die App aus dem Hintergrund zurück, liest sie nicht von selbst neu. Ein
-  `router.refresh()` an dieser Stelle fällt bei schlechtem Netz auf ein hartes Neuladen zurück und
-  könnte ein halb ausgefülltes Formular kosten. Mit dem Hinweis «Keine Verbindung» zusammen lösen.
+- **Ein Formular für beides.** `components/wine/wine-form.tsx` kennt `target="wishlist"`: gleicher
+  Foto-Schritt und Scan, aber ohne Bestand, ohne Wahl des Glases und ohne «Gekauft oder geschenkt».
+  Sichtbar sind Etikett, Wein (Produzent, Name, Jahrgang), «Entdeckt» (wo, Preis, Shop-Link),
+  Bewertung und Notizen; Art, Herkunft und Wein-Info liegen hinter «Weitere Angaben» mit einer
+  Zeile, die zusammenfasst, was der Scan gelesen hat. **Nur der Name ist Pflicht** (SPEC: «in unter
+  30 Sekunden gespeichert»). Die Formularfelder `purchasedAt`/`purchasePrice` stehen hier für
+  `seen_at`/`price_seen`; `parseWishForm` in `lib/wine-form.ts` liest das Formular. Eigener Entwurf
+  (`NEW_WISH_DRAFT_KEY`).
+- **Glas:** mit Farbe wie im Keller (Liste, Regeln, KI mit Merken); ohne Farbe siehe «Ohne Farbe»
+  oben. Die Wein-Info lässt sich wie im Keller ergänzen (`WineInfoCard` mit `kind="wish"`).
+- **Kauf-Links** (`lib/buy-links.ts`, `components/wine/buy-links.tsx`): reine Such-Links aus
+  Produzent, Name und Jahrgang – Vivino (`/search/wines?q=`), Google Shopping (`udm=28`, mit
+  «kaufen Schweiz», `hl=de&gl=ch`), Wine-Searcher (`/find/wort+wort/jahrgang`), dazu der eigene
+  Shop-Link zuerst, falls hinterlegt. Sie öffnen ausserhalb der App (`target="_blank"`,
+  `rel="noopener noreferrer"`). **Es wird nichts abgerufen** – keine Preise, keine Shop-Daten. Die
+  Formate sind per Websuche geprüft (21.12.2026); die drei Seiten selbst waren aus der
+  Entwicklungsumgebung nicht erreichbar, **auf einem echten Handy also noch nicht angetippt**. Der
+  Shop-Link nimmt nur `http`/`https` an (`normalizeShopUrl`). Im Keller heisst die Karte
+  «Nachkaufen», auf der Merkliste «Kaufen».
+- **«Gekauft – in den Keller»:** `/wein/neu?merkliste=<id>` öffnet «Wein erfassen» mit den Angaben
+  (`wishToCellarValues`: eine Flasche am ersten Lagerort; «wo entdeckt» und Preis werden «Gekauft
+  bei» und «Preis pro Flasche»; der Shop-Link kommt als Zeile `Shop: …` in die Notizen, weil
+  `wines` keine Spalte dafür hat). Nach dem Speichern – auch nach «Bestand erhöhen» bei einem
+  Duplikat – fragt `BoughtQuestion`: «Der Wein ist im Keller. Von der Merkliste entfernen?» mit
+  demselben 0.8-s-Schutz wie jede Rückfrage. «Abbrechen» führt zurück zum gemerkten Wein und ändert
+  nichts.
+- **Geteilte Fotos:** Wein und Merklisten-Eintrag können dasselbe Foto zeigen. Gelöscht wird eine
+  Datei nur, wenn sie niemand mehr braucht (`deleteUnusedPhotos` in `lib/photo-store.ts`).
+- Daten: `lib/wishlist.ts` (lesen), `lib/wish.ts` (Suche, Reihenfolge, Texte),
+  `app/(app)/merkliste/actions.ts` (`saveWish`, `generateWishInfo`, `deleteWish`,
+  `removeBoughtWish`).
+
+## Glas-Finder, Einstellungen, Export (SPEC §8) – so ist es gebaut (Phase 6)
+
+- **Glas-Finder** (`components/glass-finder/`): Gesucht wird beim Tippen im Browser
+  (`findGlasses`). Steht der Wein auf Riedels Liste oder in einer eigenen Regel, gibt es keinen
+  Knopf für die KI. Sonst: «Nicht auf Riedels Liste», Farbe wählen, «Ähnlichstes Glas suchen»
+  (`findSimilarGlass` in `app/(app)/glas-finder/actions.ts`, zählt zum Tageslimit). Die Antwort
+  wird wie eine Hauptrebsorte gemerkt (`key_type: "grape"`, Schlüssel = Suchtext): Dieselbe Suche
+  fragt nicht nochmals, und ein Wein mit dieser Rebsorte bekommt beim Erfassen dasselbe Glas.
+  Scheitert die KI (Limit, Zeit, Verbindung), steht die Standard-Empfehlung da und warum. Darunter
+  die sechs Gläser mit Riedels Einträgen (`entriesByGlass`).
+- **Lagerorte** (`components/settings/locations-editor.tsx`, Regeln in `lib/location-names.ts`):
+  anlegen, umbenennen, löschen. Löschen nur ohne Bestand (SPEC §5) und nie den letzten – sonst
+  legte die Datenbank beim nächsten Laden wieder «Uetikon» und «Bern» an. Warum es nicht geht,
+  steht anstelle des Knopfs. Bestandszeilen ohne Flaschen (nur ein Vermerk zum Platz) gehen mit
+  dem Ort. **Die `key`s an Zeile und Formular nicht entfernen:** Ohne sie baut React den Knopf
+  «Ändern» während des Tippens zum Knopf «Namen speichern» um, und ein Tipp speichert sofort
+  (im Prüflauf gefunden).
+- **Glas-Regeln:** eigene Regeln und die gemerkten Antworten der KI, je mit «Regel löschen» und
+  Rückfrage. Danach führt `syncGlasses` die Weine nach.
+- **CSV-Export** (`lib/csv.ts`, `app/api/export/keller` und `…/merkliste`): Strichpunkt, CRLF und
+  BOM für Excel in der Schweiz; im Keller eine Spalte «Bestand <Ort>» pro Lagerort, das Total und
+  – falls vermerkt – «Platz <Ort>». Zellen, die wie eine Formel beginnen (`=`, `+`, `-`, `@`),
+  bekommen ein Hochkomma davor: Namen und Notizen können von einem Etikett stammen. Die Routen
+  prüfen die Sitzung selbst und warten mit `connection()` auf die echte Anfrage.
+- **Konto:** Abmelden wie bisher. Solange die App im Browser läuft, steht in den Einstellungen,
+  wie sie auf den Startbildschirm kommt (`components/settings/install-hint.tsx`).
+
+## Installierbare App und Keep-alive (SPEC §3, §4) – so ist es gebaut (Phase 6)
+
+- **Manifest** `app/manifest.ts` (→ `/manifest.webmanifest`), Icons in `public/icons/` und
+  `app/apple-icon.png`, erzeugt von `tools/icons/make-icons.mjs` aus `app/icon.svg`. Auf dem
+  iPhone: `appleWebApp` in `app/layout.tsx` mit `black-translucent` – das rote Band reicht bis
+  unter die Statusleiste und hält den Platz selbst frei.
+- **Service Worker** `public/sw.js`, bewusst minimal: **Er speichert nichts** – keine Seiten, keine
+  Daten, keine Fotos. Er zeigt nur einen eigenen Hinweis «Keine Verbindung», wenn sich eine Seite
+  nicht laden lässt. Angemeldet wird er nur in der gebauten App (`components/app-life.tsx`).
+  Kopfzeilen dazu in `next.config.ts` (nie zwischenspeichern).
+- **Ohne Verbindung** steht unter dem roten Band «Keine Verbindung zum Internet»
+  (`components/offline-strip.tsx`). Offline erfassen gibt es weiterhin nicht (nicht im Umfang).
+- **Zurück aus dem Hintergrund:** War die App länger als eine Minute im Hintergrund, lädt sie die
+  Daten neu (`lib/resume.ts`, `RefreshOnReturn`) – ausser auf Seiten mit einem Formular und ohne
+  Verbindung.
+- **Keep-alive:** `vercel.json` ruft einmal täglich `/api/keepalive` auf (Hobby erlaubt nicht
+  mehr). Die Route prüft `Authorization: Bearer $CRON_SECRET` in gleichbleibender Zeit
+  (`lib/keepalive.ts`; ohne oder mit zu kurzem Geheimnis kommt niemand durch) und ruft mit dem
+  öffentlichen Schlüssel `keepalive_ping()` auf – mehr darf dieser Aufruf in der Datenbank nicht.
+  Vercel schickt den Kopf von selbst mit, sobald `CRON_SECRET` als Umgebungsvariable gesetzt ist.
+  Stand der Doku (Dezember 2026): `crons` in `vercel.json` gilt weiter; Vercel will bestehende
+  Cron-Jobs ab Mitte 2027 von selbst zu «Schedules» überführen.
 
 ## Technik – geprüfter Stand (Dezember 2026)
 
@@ -604,12 +734,22 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
 app/                     Seiten. (app)/ = alles nach dem Login mit Kopfzeile und Tab-Leiste
   login/                 Login (Server Action in actions.ts)
   (app)/wein/            neu/, [id]/, [id]/bearbeiten/ und die Server Actions (actions.ts)
+  (app)/merkliste/       Liste, neu/, [id]/, [id]/bearbeiten/ und die Server Actions
+  (app)/glas-finder/     Glas-Finder und die Server Action «Ähnlichstes Glas suchen»
+  (app)/einstellungen/   Einstellungen und ihre Server Actions (Lagerorte, Glas-Regeln, Abmelden)
   api/scan/              Etikett lesen lassen (Route Handler, prüft die Sitzung selbst)
+  api/export/            CSV-Export von Keller und Merkliste (prüfen die Sitzung selbst)
+  api/keepalive/         täglicher Aufruf von Vercel (prüft CRON_SECRET)
+  manifest.ts            Web-App-Manifest; apple-icon.png, icon.svg: Icons
 components/              Bausteine
   ui/                    Knopf, Karte, Feld, Auswahl, Zähler, Rückfrage, Hinweis, Ladezustand, leerer Zustand
   cellar/                Keller: Liste mit Suche und Filter, Knopf «Wein erfassen»
   wine/                  Wein-Seite, Bestand mit «Rückgängig» und Verschieben, Formular, Löschen,
                          Foto-Schritte und Scan (scan-steps, use-label-scan), Etikett-Foto, Wein-Info-Knopf
+  wishlist/              Merkliste: Liste mit Suche, gemerkter Wein, Entfernen
+  glass-finder/          Glas-Finder: Suche, Treffer, Frage an die KI
+  settings/              Lagerorte, Glas-Regeln, Schriftgrösse, Hinweis zum Installieren
+  app-life.tsx           Service Worker anmelden, nach einer Pause neu laden; offline-strip.tsx: «Keine Verbindung»
   drawings/              Zeichnungen: sechs Gläser im Regal, erste Flasche, stehende Flasche
 lib/                     Logik ohne UI, mit Tests daneben (*.test.ts)
   glasses.ts             Glas-Empfehlung: die sechs Gläser, Riedels Liste, Regeln, Standard
@@ -626,12 +766,23 @@ lib/                     Logik ohne UI, mit Tests daneben (*.test.ts)
   photos.ts              Pfade, Grössen und Dateitypen der Fotos (photo-store: Server, photo-client/-urls: Browser)
   drinking.ts            Trinkfenster und Trinkreife
   duplicates.ts          Duplikat-Prüfung
+  wish.ts, wishlist.ts   Merkliste: Suche, Reihenfolge, Texte; lesen
+  buy-links.ts           Kauf-Links (reine Such-Links) und Prüfung des Shop-Links
+  glass-finder.ts        Glas suchen ohne Farbe: Glas-Finder und Merkliste; glass-sync.ts: Gläser nachführen
+  location-names.ts      Regeln für Lagerorte; settings.ts: Daten der Einstellungen
+  csv.ts, export.ts      CSV-Export
+  keepalive.ts           Prüfung des Keep-alive-Aufrufs
+  text-size.ts           Schriftgrösse «Normal»/«Gross»; resume.ts: neu laden nach einer Pause
+  access.ts              welche Pfade ohne Login erreichbar sind
   supabase/              Server-Client, Sitzungs-Proxy, erzeugte Typen
 proxy.ts                 Sitzung erneuern, Zugriff ohne Login sperren
 supabase/schema.sql      Tabellen, RLS, Funktionen, Bucket
 tools/local-supabase/    lokale Testumgebung ohne Docker, Storage-Stellvertreter, Beispieldaten (seed.mjs)
 tools/local-gemini/      Stellvertreter für die Gemini-API mit festen Antworten (nur für Prüfläufe)
-tools/browser-checks/    Abläufe im Handy-Browser (Playwright): Phase 1, 3 und 4, Samsung-Profile, Störung, Sitzung, Dev-Modus
+tools/browser-checks/    Abläufe im Handy-Browser (Playwright): Phase 1 und 3 bis 6, Samsung-Profile, Störung, Sitzung, Dev-Modus
+tools/icons/             App-Icons aus app/icon.svg erzeugen
+public/sw.js             Service Worker (speichert nichts); public/icons/: Icons der installierten App
+vercel.json              täglicher Keep-alive-Aufruf
 docs/SPEC.md             Spezifikation
 ```
 

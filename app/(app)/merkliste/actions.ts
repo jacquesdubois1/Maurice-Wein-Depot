@@ -1,0 +1,259 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { RedirectType, redirect, unstable_rethrow } from "next/navigation";
+
+import type { SaveWineResult, ActionResult } from "@/app/(app)/wein/actions";
+import { chooseGlass, describeWineInfo } from "@/lib/ai";
+import { requireUser } from "@/lib/auth";
+import { zurichYear } from "@/lib/drinking";
+import { aiRule, glassFieldsFromAnswer, sameGlassInput } from "@/lib/glass-ai";
+import { glassWithoutColor } from "@/lib/glass-finder";
+import { syncGlasses } from "@/lib/glass-sync";
+import type { GlassRule } from "@/lib/glasses";
+import { isUuid } from "@/lib/ids";
+import { deleteUnusedPhotos } from "@/lib/photo-store";
+import { isPhotoPath } from "@/lib/photos";
+import { INFO_MESSAGES } from "@/lib/scan";
+import { createClient } from "@/lib/supabase/server";
+import { WINE_MESSAGES, wineErrorMessage } from "@/lib/wine-errors";
+import { coerceWineFormValues, parseWishForm } from "@/lib/wine-form";
+import { resolveGlass, withRule, type GlassFields } from "@/lib/wine-glass";
+import { getGlassRules } from "@/lib/wines";
+
+// Alles, was die Merkliste ändert. Wie bei den Weinen im Keller: Jede Aktion prüft zuerst
+// die Sitzung, liest die Eingaben selbst nochmals und gibt erwartbare Fehler als Wert zurück.
+
+type WishGlass = GlassFields | Record<keyof GlassFields, null>;
+
+const NO_GLASS: WishGlass = { glass: null, glass_source: null, glass_match: null, glass_reason: null };
+
+/**
+ * Speichert einen Wein auf der Merkliste (`id` leer: neu). Das Glas wird wie im Keller
+ * berechnet (SPEC §7). Fehlt die Farbe, gibt es nur dann ein Glas, wenn die übrigen
+ * Angaben es eindeutig machen; die KI wird dann nicht gefragt.
+ */
+export async function saveWish(input: {
+  id: string | null;
+  values: unknown;
+  /** Nur beim Bearbeiten: Was am Foto und an der Wein-Info wirklich geändert wurde. */
+  changed?: { photo?: boolean; info?: boolean };
+}): Promise<SaveWineResult> {
+  const fail = (message: string): SaveWineResult => ({ ok: false, errors: {}, message });
+
+  try {
+    const user = await requireUser();
+    const id = input?.id ?? null;
+    if (id !== null && !isUuid(id)) return fail(WINE_MESSAGES.wishGone);
+
+    const supabase = await createClient();
+    const parsed = parseWishForm(coerceWineFormValues(input.values), { currentYear: zurichYear() });
+    if (!parsed.ok) return { ok: false, errors: parsed.errors, message: null };
+    const wish = parsed.wish;
+    const photo = isPhotoPath(parsed.photoPath, user.id) ? parsed.photoPath : null;
+    const rules = await getGlassRules();
+
+    let previous = null;
+    if (id) {
+      const { data, error } = await supabase
+        .from("wishlist")
+        .select(
+          "name, appellation, region, country, grapes, color, sparkling, sweet, oaked, glass, glass_source, glass_match, glass_reason, label_photo_path",
+        )
+        .eq("id", id)
+        .maybeSingle();
+      if (error) return fail(wineErrorMessage(error, WINE_MESSAGES.saveFailed));
+      if (!data) return fail(WINE_MESSAGES.wishGone);
+      previous = data;
+    }
+
+    let fields: WishGlass = NO_GLASS;
+    let rule: GlassRule | null = null;
+    if (wish.color) {
+      const wine = { ...wish, color: wish.color };
+      // Eine gespeicherte Antwort der KI gilt weiter, solange sich am Wein nichts geändert
+      // hat, wovon das Glas abhängt.
+      const known: GlassFields | null =
+        previous?.glass && previous.glass_source === "ki" && previous.color &&
+        sameGlassInput({ ...previous, color: previous.color }, wine)
+          ? {
+              glass: previous.glass,
+              glass_source: "ki",
+              glass_match: previous.glass_match,
+              glass_reason: previous.glass_reason,
+            }
+          : null;
+      fields = resolveGlass(wine, { glass: "", remember: false }, rules, known).fields;
+      if (fields.glass_source === "standard") {
+        const answer = await chooseGlass({
+          producer: wine.producer,
+          name: wine.name,
+          vintage: wine.vintage,
+          country: wine.country,
+          region: wine.region,
+          appellation: wine.appellation,
+          grapes: wine.grapes,
+          color: wine.color,
+          sparkling: wine.sparkling,
+          sweet: wine.sweet,
+          oaked: wine.oaked,
+        });
+        if (answer.ok) {
+          fields = glassFieldsFromAnswer(answer.value);
+          rule = aiRule(wine, answer.value);
+        }
+      }
+    } else {
+      const found = glassWithoutColor(wish, rules);
+      if (found) {
+        fields = { glass: found.glass, glass_source: found.source, glass_match: found.match, glass_reason: found.reason };
+      }
+    }
+
+    if (rule) {
+      const { error } = await supabase
+        .from("glass_rules")
+        .upsert(rule, { onConflict: "user_id,key_type,key,color,sparkling,sweet" });
+      if (error) {
+        console.error("Antwort der KI nicht gemerkt:", error.message);
+        rule = null;
+      }
+    }
+
+    let savedId: string;
+    if (id) {
+      const changed = input.changed ?? {};
+      const { data, error } = await supabase
+        .from("wishlist")
+        .update({
+          ...wish,
+          ...fields,
+          ...(changed.photo ? { label_photo_path: photo } : {}),
+          ...(changed.info ? parsed.info : {}),
+        })
+        .eq("id", id)
+        .select("id");
+      if (error) return fail(wineErrorMessage(error, WINE_MESSAGES.saveFailed));
+      if (data.length === 0) return fail(WINE_MESSAGES.wishGone);
+      savedId = id;
+
+      const old = previous?.label_photo_path;
+      if (changed.photo && old && old !== photo && isPhotoPath(old, user.id)) await deleteUnusedPhotos([old]);
+    } else {
+      const { data, error } = await supabase
+        .from("wishlist")
+        .insert({ ...wish, ...fields, ...parsed.info, label_photo_path: photo })
+        .select("id")
+        .single();
+      if (error) return fail(wineErrorMessage(error, WINE_MESSAGES.saveFailed));
+      savedId = data.id;
+    }
+
+    if (rule) {
+      try {
+        await syncGlasses(supabase, withRule(rules, rule), { exceptWishId: savedId });
+      } catch (error) {
+        unstable_rethrow(error);
+        console.error("Gläser nicht nachgeführt:", error);
+      }
+    }
+
+    refresh();
+    return { ok: true, id: savedId };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Wein nicht gemerkt:", error);
+    return fail(wineErrorMessage(error, WINE_MESSAGES.saveFailed));
+  }
+}
+
+/** «Wein-Info ergänzen» für einen gemerkten Wein – wie im Keller, zählt zum Tageslimit. */
+export async function generateWishInfo(wishId: string): Promise<ActionResult> {
+  try {
+    await requireUser();
+    if (!isUuid(wishId)) return { ok: false, message: WINE_MESSAGES.wishGone };
+
+    const supabase = await createClient();
+    const { data: wish, error } = await supabase
+      .from("wishlist")
+      .select("producer, name, vintage, country, region, appellation, grapes, color, sparkling, sweet, oaked")
+      .eq("id", wishId)
+      .maybeSingle();
+    if (error) return { ok: false, message: wineErrorMessage(error, INFO_MESSAGES.failed) };
+    if (!wish) {
+      refresh();
+      return { ok: false, message: WINE_MESSAGES.wishGone, stale: true };
+    }
+
+    const result = await describeWineInfo(wish);
+    if (!result.ok) return { ok: false, message: INFO_MESSAGES[result.reason] };
+    const info = result.value;
+    if (!info) return { ok: false, message: INFO_MESSAGES.nothing };
+
+    const { error: saveError } = await supabase
+      .from("wishlist")
+      .update({
+        info_description: info.description,
+        info_serving_temp: info.servingTemp,
+        info_decant: info.decant,
+        info_food: info.food,
+        info_drink_from: info.drinkFrom,
+        info_drink_until: info.drinkUntil,
+        info_source: "ki",
+      })
+      .eq("id", wishId);
+    if (saveError) return { ok: false, message: wineErrorMessage(saveError, WINE_MESSAGES.infoSaveFailed) };
+
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Wein-Info nicht ergänzt:", error);
+    return { ok: false, message: wineErrorMessage(error, INFO_MESSAGES.failed) };
+  }
+}
+
+/** Nimmt einen Wein von der Merkliste. Sein Foto bleibt, wenn es ein Wein im Keller zeigt. */
+async function removeWish(wishId: string): Promise<ActionResult> {
+  const user = await requireUser();
+  if (!isUuid(wishId)) return { ok: false, message: WINE_MESSAGES.wishDeleteFailed };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("wishlist").delete().eq("id", wishId).select("label_photo_path");
+  if (error) return { ok: false, message: wineErrorMessage(error, WINE_MESSAGES.wishDeleteFailed) };
+
+  const photos = data.flatMap((row) => (isPhotoPath(row.label_photo_path, user.id) ? [row.label_photo_path] : []));
+  await deleteUnusedPhotos(photos);
+  return { ok: true };
+}
+
+/** «Von der Merkliste entfernen» auf der Seite des gemerkten Weins: danach zurück zur Liste. */
+export async function deleteWish(wishId: string): Promise<ActionResult> {
+  try {
+    const result = await removeWish(wishId);
+    if (!result.ok) return result;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Gemerkter Wein nicht entfernt:", error);
+    return { ok: false, message: wineErrorMessage(error, WINE_MESSAGES.wishDeleteFailed) };
+  }
+
+  refresh();
+  redirect("/merkliste", RedirectType.replace);
+}
+
+/**
+ * Nach «Gekauft → in den Keller» (SPEC §8): Der Wein ist im Keller gespeichert, der
+ * Eintrag auf der Merkliste wird entfernt. Wohin es danach geht, entscheidet die Seite.
+ */
+export async function removeBoughtWish(wishId: string): Promise<ActionResult> {
+  try {
+    const result = await removeWish(wishId);
+    if (result.ok) refresh();
+    return result;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Gemerkter Wein nicht entfernt:", error);
+    return { ok: false, message: wineErrorMessage(error, WINE_MESSAGES.wishDeleteFailed) };
+  }
+}

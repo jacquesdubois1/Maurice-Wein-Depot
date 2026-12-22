@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useMemo, useState, type FormEvent } from "react";
 
 import { Bottle } from "@/components/drawings/bottle";
-import { ChevronDownIcon, GlassIcon } from "@/components/icons";
+import { ChevronDownIcon, ChevronRightIcon, GlassIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { CheckboxField, SelectField, TextField } from "@/components/ui/field";
 import { DrinkBadge } from "@/components/wine/drink-badge";
@@ -269,6 +269,8 @@ function WineCard({
           </p>
         ) : null}
       </div>
+      {/* Die Karte führt weiter zur Ansicht des Weins. */}
+      <ChevronRightIcon className="-mr-2 -ml-2 size-6 shrink-0 self-center text-ink-muted" />
     </Link>
   );
 }

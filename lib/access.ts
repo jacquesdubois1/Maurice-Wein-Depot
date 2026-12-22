@@ -12,10 +12,14 @@ export type AccessDecision =
   | "api-abweisen";
 
 /**
- * Seiten, die ohne Login erreichbar sind. Alles andere ist geschützt.
- * Neue öffentliche Pfade (z. B. der Keep-alive-Aufruf) hier eintragen.
+ * Pfade, die ohne Login erreichbar sind. Alles andere ist geschützt.
+ *
+ * - `/api/keepalive`: der tägliche Aufruf von Vercel. Er hat keine Sitzung und weist sich
+ *   mit `CRON_SECRET` aus (app/api/keepalive/route.ts).
+ * - `/manifest.webmanifest`, `/sw.js`: Der Browser holt beides beim Installieren der App
+ *   und im Hintergrund – auch auf der Login-Seite. Beides enthält keine Daten des Kontos.
  */
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/api/keepalive", "/manifest.webmanifest", "/sw.js"];
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some(

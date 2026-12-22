@@ -14,11 +14,15 @@ import {
   parseGrapes,
   parsePrice,
   parseWineForm,
+  parseWishForm,
   sameFormValues,
   sameInfo,
   serializeDraft,
   stockChanges,
   wineToFormValues,
+  wishToCellarValues,
+  wishToFormValues,
+  type WishForForm,
   type WineFormValues,
 } from "./wine-form";
 
@@ -746,5 +750,164 @@ describe("Wein-Info im Formular", () => {
     expect(draft?.values.name).toBe("Alt");
     expect(draft?.values.photoPath).toBe("");
     expect(draft?.values.aiFields).toEqual([]);
+  });
+});
+
+describe("Merkliste", () => {
+  const YEAR = { currentYear: 2026 };
+  const blank = () => emptyWineForm([]);
+
+  const wish: WishForForm = {
+    producer: "Tenuta Montebello",
+    name: "Barolo Riserva",
+    vintage: 2016,
+    country: "Italien",
+    region: "Piemont",
+    appellation: "Barolo",
+    grapes: ["Nebbiolo"],
+    color: "rot",
+    sparkling: false,
+    sweet: false,
+    oaked: true,
+    rating: 4,
+    notes: "Zum Rindsfilet",
+    seen_at: "Kronenhalle",
+    price_seen: 48,
+    buy_url: "https://weinhandlung.ch/barolo",
+    label_photo_path: "konto/foto.jpg",
+    info_description: "Kräftig und würzig",
+    info_serving_temp: "16–18 °C",
+    info_decant: "1 Stunde",
+    info_food: ["Wild", "Trüffel"],
+    info_drink_from: 2024,
+    info_drink_until: 2040,
+    info_source: "ki",
+  };
+
+  it("Nur der Name muss sein", () => {
+    const result = parseWishForm({ ...blank(), name: " Hauswein " }, YEAR);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.wish).toMatchObject({
+      name: "Hauswein",
+      producer: null,
+      vintage: null,
+      color: null,
+      seen_at: null,
+      price_seen: null,
+      buy_url: null,
+      grapes: [],
+    });
+    expect(result.photoPath).toBeNull();
+  });
+
+  it("Ohne Namen gibt es eine Meldung, aber keine zur Farbe oder zum Bestand", () => {
+    const result = parseWishForm(blank(), YEAR);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(Object.keys(result.errors)).toEqual(["name"]);
+  });
+
+  it("«Wo entdeckt» und Preis kommen aus den Feldern des Kaufs", () => {
+    const result = parseWishForm(
+      { ...blank(), name: "Barolo", purchasedAt: " Kronenhalle ", purchasePrice: "48.5", color: "rot" },
+      YEAR,
+    );
+    expect(result.ok && result.wish).toMatchObject({ seen_at: "Kronenhalle", price_seen: 48.5, color: "rot" });
+  });
+
+  it("Der Preis zählt auch, wenn im Entwurf «geschenkt» steht", () => {
+    const result = parseWishForm(
+      { ...blank(), name: "Barolo", sourceType: "geschenkt", purchasedAt: "Kronenhalle", purchasePrice: "48" },
+      YEAR,
+    );
+    expect(result.ok && result.wish).toMatchObject({ seen_at: "Kronenhalle", price_seen: 48 });
+  });
+
+  it("Der Shop-Link wird vervollständigt", () => {
+    const result = parseWishForm({ ...blank(), name: "Barolo", buyUrl: " weinhandlung.ch/barolo " }, YEAR);
+    expect(result.ok && result.wish.buy_url).toBe("https://weinhandlung.ch/barolo");
+  });
+
+  it("Ein Shop-Link, der keine Adresse ist, wird gemeldet", () => {
+    for (const buyUrl of ["kein link", "javascript:alert(1)", "ftp://weinhandlung.ch"]) {
+      const result = parseWishForm({ ...blank(), name: "Barolo", buyUrl }, YEAR);
+      expect(result.ok, buyUrl).toBe(false);
+      if (!result.ok) expect(result.errors.buyUrl).toBe(FORM_MESSAGES.buyUrl);
+    }
+  });
+
+  it("Ein falscher Jahrgang wird auch hier gemeldet", () => {
+    const result = parseWishForm({ ...blank(), name: "Barolo", vintage: "1700" }, YEAR);
+    expect(result.ok).toBe(false);
+  });
+
+  it("Das Formular zeigt einen gespeicherten Eintrag vollständig", () => {
+    const values = wishToFormValues(wish);
+    expect(values).toMatchObject({
+      producer: "Tenuta Montebello",
+      name: "Barolo Riserva",
+      vintage: "2016",
+      grapes: "Nebbiolo",
+      color: "rot",
+      oaked: "ja",
+      purchasedAt: "Kronenhalle",
+      purchasePrice: "48.00",
+      buyUrl: "https://weinhandlung.ch/barolo",
+      rating: 4,
+      photoPath: "konto/foto.jpg",
+      infoFood: "Wild, Trüffel",
+      infoDrinkUntil: "2040",
+      infoAi: true,
+    });
+    const again = parseWishForm(values, YEAR);
+    expect(again.ok && again.wish).toEqual({
+      producer: wish.producer,
+      name: wish.name,
+      vintage: wish.vintage,
+      country: wish.country,
+      region: wish.region,
+      appellation: wish.appellation,
+      grapes: wish.grapes,
+      color: wish.color,
+      sparkling: wish.sparkling,
+      sweet: wish.sweet,
+      oaked: wish.oaked,
+      rating: wish.rating,
+      notes: wish.notes,
+      seen_at: wish.seen_at,
+      price_seen: wish.price_seen,
+      buy_url: wish.buy_url,
+    });
+  });
+
+  it("Ein Eintrag ohne Farbe bleibt ohne Farbe", () => {
+    expect(wishToFormValues({ ...wish, color: null }).color).toBe("");
+  });
+
+  it("«In den Keller»: eine Flasche am ersten Ort, Shop-Link in den Notizen", () => {
+    const values = wishToCellarValues(wish, LOCATIONS);
+    expect(values.stock).toEqual(emptyWineForm(LOCATIONS).stock);
+    expect(values.sourceType).toBe("gekauft");
+    expect(values.purchasedAt).toBe("Kronenhalle");
+    expect(values.purchasePrice).toBe("48.00");
+    expect(values.buyUrl).toBe("");
+    expect(values.notes).toBe("Zum Rindsfilet\n\nShop: https://weinhandlung.ch/barolo");
+    const parsed = parseWineForm(values, OPTIONS);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.wine).toMatchObject({ name: "Barolo Riserva", purchased_at: "Kronenhalle", purchase_price: 48 });
+    expect(parsed.photoPath).toBe("konto/foto.jpg");
+  });
+
+  it("«In den Keller» ohne Shop-Link und ohne Notiz: Notizen bleiben leer", () => {
+    expect(wishToCellarValues({ ...wish, notes: null, buy_url: null }, LOCATIONS).notes).toBe("");
+    expect(wishToCellarValues({ ...wish, notes: null }, LOCATIONS).notes).toBe("Shop: https://weinhandlung.ch/barolo");
+  });
+
+  it("«In den Keller» ohne Farbe: Das Keller-Formular verlangt sie", () => {
+    const parsed = parseWineForm(wishToCellarValues({ ...wish, color: null }, LOCATIONS), OPTIONS);
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.errors.color).toBeDefined();
   });
 });

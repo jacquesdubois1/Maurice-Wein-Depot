@@ -2,9 +2,14 @@
 
 /*
  * Gestaltungsregeln (siehe CLAUDE.md):
- * - Schrift nie kleiner als 18 px. Darum gibt es die kleinen Tailwind-Grössen
- *   (text-xs, text-sm) hier gar nicht; text-base ist die kleinste.
- * - Alles, was man antippt, ist mindestens 48 px hoch (min-h-12 = 48 px).
+ * - Zwei Darstellungen, gewählt in den Einstellungen («Schriftgrösse»):
+ *   «Normal» (Vorgabe): alles auf 15/16 – Schrift ab 17 px, Antippbares ab 45 px.
+ *   «Gross»: die Masse der Spezifikation – Schrift ab 18 px, Antippbares ab 48 px.
+ *   Die Zahlen in dieser Datei und in den Kommentaren der Bausteine meinen «Gross»;
+ *   verkleinert wird alles zusammen über die Schriftgrösse der Seite (html, unten).
+ * - Die kleinen Tailwind-Grössen (text-xs, text-sm) gibt es hier gar nicht;
+ *   text-base ist die kleinste.
+ * - Alles, was man antippt, ist mindestens min-h-12 hoch.
  * - Abstände und feste Höhen liegen auf dem 4-px-Raster, auch die Zeilenhöhen.
  * - Farbpaare sind auf Kontrast geprüft (Werte in Klammern).
  */
@@ -102,6 +107,9 @@
 
 @layer base {
   html {
+    /* «Normal»: alles eine Spur kleiner (Wunsch des Auftraggebers, 21.12.2026).
+       Abstände, Schrift und Knöpfe hängen an dieser einen Zahl (rem). */
+    font-size: 93.75%;
     /* Verhindert, dass Android-Browser Text eigenmächtig vergrössern und das Layout sprengen. */
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -112,6 +120,12 @@
        festen Kopfzeile oder der Tab-Leiste. */
     scroll-padding-top: calc(env(safe-area-inset-top) + 5rem);
     scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 6rem);
+  }
+
+  /* «Gross» (Einstellungen): die Masse der Spezifikation. Gesetzt vor dem ersten
+     Bild von einem kleinen Skript in app/layout.tsx. */
+  html[data-text="gross"] {
+    font-size: 100%;
   }
 
   @media (orientation: landscape) and (max-height: 30rem) {

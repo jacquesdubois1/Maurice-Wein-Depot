@@ -9,7 +9,7 @@ import {
 } from "@/components/icons";
 import { TABS, type TabId } from "@/lib/navigation";
 
-const ICONS: Record<TabId, ComponentType<SVGProps<SVGSVGElement>>> = {
+const ICONS: Record<TabId, ComponentType<SVGProps<SVGSVGElement> & { filled?: boolean }>> = {
   keller: BottleIcon,
   merkliste: BookmarkIcon,
   "glas-finder": GlassIcon,
@@ -18,7 +18,8 @@ const ICONS: Record<TabId, ComponentType<SVGProps<SVGSVGElement>>> = {
 
 /**
  * Helle Tab-Leiste am unteren Rand. Der aktive Tab steht in Rot auf einer
- * kleinen Stufe, die anderen in der Farbe des Nebentexts.
+ * kleinen Stufe, die anderen in der Farbe des Nebentexts. Damit er sich nicht nur durch
+ * die Farbe abhebt, ist sein Wort kräftiger gesetzt und sein Symbol getönt.
  * Die Beschriftung bleibt 18 px gross; damit alle vier Wörter auf ein schmales
  * Handy passen, läuft sie in der schmalen Schnittbreite der Schrift.
  */
@@ -38,13 +39,13 @@ export function TabBarView({ activeId }: { activeId: TabId | null }) {
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
                 // Querformat (short:): Symbol und Wort nebeneinander, die Leiste wird flacher.
-                className={`flex min-h-14 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 leading-5 font-medium [font-stretch:75%] transition-colors short:min-h-12 short:flex-row short:gap-2 ${
+                className={`flex min-h-14 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 leading-5 [font-stretch:75%] transition-colors short:min-h-12 short:flex-row short:gap-2 ${
                   active
-                    ? "bg-raised text-brand-strong"
-                    : "text-ink-muted active:bg-raised"
+                    ? "bg-raised font-medium text-brand-strong"
+                    : "font-normal text-ink-muted active:bg-raised"
                 }`}
               >
-                <Icon className="size-6 shrink-0" />
+                <Icon filled={active} className="size-6 shrink-0" />
                 <span className="max-w-full text-center hyphens-auto [overflow-wrap:anywhere]">
                   {tab.label}
                 </span>

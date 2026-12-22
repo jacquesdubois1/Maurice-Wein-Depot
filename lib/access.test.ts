@@ -19,6 +19,21 @@ describe("decideAccess – ohne Login", () => {
     expect(decideAccess({ ...base, pathname: "/login" })).toBe("weiter");
   });
 
+  it("lässt Keep-alive, Manifest und Service Worker durch", () => {
+    for (const pathname of ["/api/keepalive", "/manifest.webmanifest", "/sw.js"]) {
+      expect(isPublicPath(pathname), pathname).toBe(true);
+      expect(decideAccess({ ...base, pathname })).toBe("weiter");
+      expect(decideAccess({ ...base, pathname, authUnreachable: true })).toBe("weiter");
+    }
+  });
+
+  it("öffnet damit keine andere API-Route", () => {
+    for (const pathname of ["/api/keepalive-2", "/api/export/keller", "/api/export/merkliste", "/api/scan", "/sw.js.map", "/manifest.json"]) {
+      expect(isPublicPath(pathname), pathname).toBe(false);
+      expect(decideAccess({ ...base, pathname })).not.toBe("weiter");
+    }
+  });
+
   it("weist API-Aufrufe ab, statt sie umzuleiten", () => {
     for (const pathname of ["/api", "/api/scan", "/api/glass"]) {
       expect(decideAccess({ ...base, pathname })).toBe("api-abweisen");
@@ -76,9 +91,11 @@ describe("decideAccess – mit Login", () => {
 });
 
 describe("isPublicPath", () => {
-  it("kennt nur die Login-Seite", () => {
+  it("kennt die Login-Seite und sonst nur Keep-alive, Manifest und Service Worker", () => {
     expect(isPublicPath("/login")).toBe(true);
     expect(isPublicPath("/")).toBe(false);
-    expect(isPublicPath("/api/keepalive")).toBe(false);
+    expect(isPublicPath("/api/keepalive")).toBe(true);
+    expect(isPublicPath("/api")).toBe(false);
+    expect(isPublicPath("/einstellungen")).toBe(false);
   });
 });

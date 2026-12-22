@@ -97,12 +97,14 @@ export function aiCalls() {
 }
 
 /**
- * Löscht alle Weine (samt Bestand), alle Glas-Regeln und alle Fotos des angemeldeten
- * Kontos.
+ * Löscht alle Weine (samt Bestand), die Merkliste, alle Glas-Regeln und alle Fotos des
+ * angemeldeten Kontos.
  */
 export async function wipe(client) {
   const wines = await client.from("wines").delete().not("id", "is", null);
   if (wines.error) fail("Weine nicht gelöscht", wines.error);
+  const wishes = await client.from("wishlist").delete().not("id", "is", null);
+  if (wishes.error) fail("Merkliste nicht geleert", wishes.error);
   const rules = await client.from("glass_rules").delete().not("id", "is", null);
   if (rules.error) fail("Regeln nicht gelöscht", rules.error);
 

@@ -1,20 +1,22 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { BuildNote } from "@/components/ui/build-note";
+import { AddButton } from "@/components/cellar/add-wine-button";
 import { PageTitle } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Loading } from "@/components/ui/loading";
+import { Wishlist } from "@/components/wishlist/wishlist";
 
 export const metadata: Metadata = { title: "Merkliste" };
 
 export default function MerklistePage() {
   return (
-    <div className="space-y-5">
-      <PageTitle>Merkliste</PageTitle>
-      <EmptyState title="Noch kein Wein gemerkt">
-        Hier merkst du dir Weine, die du im Restaurant oder bei Freunden
-        entdeckst
-      </EmptyState>
-      <BuildNote phase={5} what="Die Merkliste" />
+    // pb-16: Die letzte Karte lässt sich am Knopf «Wein merken» vorbei nach oben rollen.
+    <div className="group pb-16">
+      <PageTitle className="mb-1">Merkliste</PageTitle>
+      <Suspense fallback={<Loading label="Die Merkliste wird geladen …" rows={4} />}>
+        <Wishlist />
+      </Suspense>
+      <AddButton href="/merkliste/neu">Wein merken</AddButton>
     </div>
   );
 }

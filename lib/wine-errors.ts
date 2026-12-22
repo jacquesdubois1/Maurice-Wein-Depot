@@ -17,6 +17,8 @@ export const WINE_MESSAGES = {
   duplicateGone:
     "Diesen Wein gibt es inzwischen nicht mehr. Du kannst ihn jetzt als neuen Wein speichern.",
   infoSaveFailed: "Die Wein-Info konnte nicht gespeichert werden. Bitte versuche es nochmals.",
+  wishGone: "Diesen Wein gibt es auf der Merkliste nicht mehr. Vielleicht wurde er auf dem anderen Gerät entfernt.",
+  wishDeleteFailed: "Der Wein konnte nicht von der Merkliste entfernt werden. Bitte versuche es nochmals.",
 } as const;
 
 type ErrorLike = { name?: unknown; code?: unknown; message?: unknown };

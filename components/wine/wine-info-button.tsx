@@ -3,6 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { useLayoutEffect, useState, useTransition } from "react";
 
+import { generateWishInfo } from "@/app/(app)/merkliste/actions";
 import { generateWineInfo } from "@/app/(app)/wein/actions";
 import { SpinnerIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -16,11 +17,14 @@ import { WINE_MESSAGES } from "@/lib/wine-errors";
  * Jeder Aufruf zählt zum Tageslimit.
  */
 export function WineInfoButton({
-  wineId,
+  id,
+  kind,
   hasInfo,
   edited,
 }: {
-  wineId: string;
+  id: string;
+  /** Wein im Keller oder gemerkter Wein */
+  kind: "wine" | "wish";
   hasInfo: boolean;
   /** Die jetzige Wein-Info wurde von Hand geändert */
   edited: boolean;
@@ -41,7 +45,7 @@ export function WineInfoButton({
     startTransition(async () => {
       let message: string | null = null;
       try {
-        const result = await generateWineInfo(wineId);
+        const result = kind === "wish" ? await generateWishInfo(id) : await generateWineInfo(id);
         if (!result.ok) message = result.message;
       } catch (thrown) {
         unstable_rethrow(thrown);

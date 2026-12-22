@@ -119,7 +119,8 @@ for (const [label, route, file] of [
   check(`Tab «${label}» öffnet ${route} und ist aktiv`, (await page.locator('nav a[aria-current="page"]').textContent()).trim() === label);
   if (route === "/einstellungen") {
     await page.getByText("Uetikon").waitFor({ timeout: 10_000 });
-    const places = (await page.getByRole("main").getByRole("listitem").allTextContents()).map((text) => text.trim());
+    const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Lagerorte", exact: true }) });
+    const places = (await card.getByRole("listitem").locator("p:first-child").allTextContents()).map((text) => text.trim());
     check("Lagerorte «Uetikon» und «Bern» sind angelegt", places.join(",") === "Uetikon,Bern", places.join(", "));
   }
   await checkRules(page, label);

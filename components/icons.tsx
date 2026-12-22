@@ -6,6 +6,16 @@ import type { SVGProps } from "react";
 
 type IconProps = Omit<SVGProps<SVGSVGElement>, "children">;
 
+/**
+ * Die vier Symbole der Tab-Leiste gibt es auch getönt: Der aktive Tab unterscheidet sich so
+ * nicht nur durch die Farbe. Die Tönung ist die Strichfarbe, stark aufgehellt.
+ */
+type TabIconProps = IconProps & { filled?: boolean };
+
+function tint(filled: boolean) {
+  return filled ? { fill: "currentColor", fillOpacity: 0.2 } : {};
+}
+
 function Icon({ children, ...props }: SVGProps<SVGSVGElement>) {
   return (
     <svg
@@ -27,10 +37,10 @@ function Icon({ children, ...props }: SVGProps<SVGSVGElement>) {
 }
 
 /** Weinflasche – Keller */
-export function BottleIcon(props: IconProps) {
+export function BottleIcon({ filled = false, ...props }: TabIconProps) {
   return (
     <Icon {...props}>
-      <path d="M10.25 2h3.5v5.6c0 1.9 3 2.5 3 5.9V20a1.5 1.5 0 0 1-1.5 1.5h-6.5a1.5 1.5 0 0 1-1.5-1.5v-6.5c0-3.4 3-4 3-5.9z" />
+      <path {...tint(filled)} d="M10.25 2h3.5v5.6c0 1.9 3 2.5 3 5.9V20a1.5 1.5 0 0 1-1.5 1.5h-6.5a1.5 1.5 0 0 1-1.5-1.5v-6.5c0-3.4 3-4 3-5.9z" />
       <path d="M10.25 5.2h3.5" />
       <path d="M7.25 15h9.5" />
     </Icon>
@@ -38,19 +48,19 @@ export function BottleIcon(props: IconProps) {
 }
 
 /** Lesezeichen – Merkliste */
-export function BookmarkIcon(props: IconProps) {
+export function BookmarkIcon({ filled = false, ...props }: TabIconProps) {
   return (
     <Icon {...props}>
-      <path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4.3L6 21V4a1 1 0 0 1 1-1z" />
+      <path {...tint(filled)} d="M7 3h10a1 1 0 0 1 1 1v17l-6-4.3L6 21V4a1 1 0 0 1 1-1z" />
     </Icon>
   );
 }
 
 /** Weinglas – Glas-Finder */
-export function GlassIcon(props: IconProps) {
+export function GlassIcon({ filled = false, ...props }: TabIconProps) {
   return (
     <Icon {...props}>
-      <path d="M7.6 2.5h8.8c.7 2.6 1.1 4.6 1.1 6.3a5.5 5.5 0 0 1-11 0c0-1.7.4-3.7 1.1-6.3z" />
+      <path {...tint(filled)} d="M7.6 2.5h8.8c.7 2.6 1.1 4.6 1.1 6.3a5.5 5.5 0 0 1-11 0c0-1.7.4-3.7 1.1-6.3z" />
       <path d="M6.6 8.5h10.8" />
       <path d="M12 14.3v7.2" />
       <path d="M8 21.5h8" />
@@ -59,10 +69,10 @@ export function GlassIcon(props: IconProps) {
 }
 
 /** Zahnrad – Einstellungen */
-export function GearIcon(props: IconProps) {
+export function GearIcon({ filled = false, ...props }: TabIconProps) {
   return (
     <Icon {...props}>
-      <path d="M10.34 5.1L10.61 2.7L13.39 2.7L13.66 5.1A7.1 7.1 0 0 1 15.71 5.95L17.59 4.44L19.56 6.41L18.05 8.29A7.1 7.1 0 0 1 18.9 10.34L21.3 10.61L21.3 13.39L18.9 13.66A7.1 7.1 0 0 1 18.05 15.71L19.56 17.59L17.59 19.56L15.71 18.05A7.1 7.1 0 0 1 13.66 18.9L13.39 21.3L10.61 21.3L10.34 18.9A7.1 7.1 0 0 1 8.29 18.05L6.41 19.56L4.44 17.59L5.95 15.71A7.1 7.1 0 0 1 5.1 13.66L2.7 13.39L2.7 10.61L5.1 10.34A7.1 7.1 0 0 1 5.95 8.29L4.44 6.41L6.41 4.44L8.29 5.95A7.1 7.1 0 0 1 10.34 5.1Z" />
+      <path {...tint(filled)} d="M10.34 5.1L10.61 2.7L13.39 2.7L13.66 5.1A7.1 7.1 0 0 1 15.71 5.95L17.59 4.44L19.56 6.41L18.05 8.29A7.1 7.1 0 0 1 18.9 10.34L21.3 10.61L21.3 13.39L18.9 13.66A7.1 7.1 0 0 1 18.05 15.71L19.56 17.59L17.59 19.56L15.71 18.05A7.1 7.1 0 0 1 13.66 18.9L13.39 21.3L10.61 21.3L10.34 18.9A7.1 7.1 0 0 1 8.29 18.05L6.41 19.56L4.44 17.59L5.95 15.71A7.1 7.1 0 0 1 5.1 13.66L2.7 13.39L2.7 10.61L5.1 10.34A7.1 7.1 0 0 1 5.95 8.29L4.44 6.41L6.41 4.44L8.29 5.95A7.1 7.1 0 0 1 10.34 5.1Z" />
       <circle cx="12" cy="12" r="2.8" />
     </Icon>
   );
@@ -174,6 +184,37 @@ export function ClockIcon(props: IconProps) {
     <Icon {...props}>
       <circle cx="12" cy="12" r="9.5" />
       <path d="M12 6.5V12l3.5 2.2" />
+    </Icon>
+  );
+}
+
+/** Pfeil aus dem Kasten – der Link öffnet eine andere Seite oder App */
+export function ExternalIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M13 5h6v6" />
+      <path d="M19 5l-8.5 8.5" />
+      <path d="M17.5 14.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8A1.5 1.5 0 0 1 6 6.5h3.5" />
+    </Icon>
+  );
+}
+
+/** Winkel nach rechts – die Zeile führt weiter */
+export function ChevronRightIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 6l6 6-6 6" />
+    </Icon>
+  );
+}
+
+/** Pfeil nach unten in die Ablage – Datei herunterladen */
+export function DownloadIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4v11" />
+      <path d="M7.5 10.5L12 15l4.5-4.5" />
+      <path d="M4.5 19.5h15" />
     </Icon>
   );
 }
