@@ -28,7 +28,7 @@ fasst die Konventionen zusammen und hält fest, was beim Bauen geprüft und ents
 | 4 | Etikett-Scan mit Wein-Info, Trinkreife-Badge und -Filter, Duplikat-Prüfung, KI-Fallback fürs Glas, Tageslimit | Etikett-Foto füllt Formular und Wein-Info | abgenommen und auf Vercel – der echte Scan nach der Korrektur `033c57b` (Antwort-Schema ohne Grenzen) ist vom Auftraggeber **noch nicht bestätigt** |
 | 5 | Merkliste, Kauf-Links, «in den Keller» | Kompletter Ablauf Restaurant → Keller | gebaut (21.12.2026), wartet auf OK |
 | 6 | Glas-Finder, Einstellungen, CSV-Export, PWA, Keep-alive-Cron | App auf dem Handy installierbar | auf Vercel, wartet auf OK – **auf einem echten Handy noch nicht installiert, der Cron bei Vercel noch nicht gelaufen** (braucht `CRON_SECRET` in Vercel) |
-| 7 | `README.md` | Deploy allein möglich | offen |
+| 7 | `README.md` | Deploy allein möglich | gebaut (22.12.2026), wartet auf OK – Menünamen bei Supabase und Vercel stammen aus Doku und Websuche, nicht aus dem Dashboard selbst |
 
 Das Seed-Skript mit elf Beispielweinen gibt es seit Phase 3: `npm run seed` (nur lokal, eigenes Konto).
 
@@ -630,6 +630,9 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
   Vercel schickt den Kopf von selbst mit, sobald `CRON_SECRET` als Umgebungsvariable gesetzt ist.
   Stand der Doku (Dezember 2026): `crons` in `vercel.json` gilt weiter; Vercel will bestehende
   Cron-Jobs ab Mitte 2027 von selbst zu «Schedules» überführen.
+  **Keine Garantie:** Laut Supabase-Doku (22.12.2026) halten «a few user requests … each day» ein
+  Gratis-Projekt wach; ein Aufruf pro Tag ist eher wenig. Vor dem Pausieren kommt eine Warnung per
+  E-Mail, danach lässt sich das Projekt ein Jahr lang wieder starten (README, «Wenn etwas nicht geht»).
 
 ## Technik – geprüfter Stand (Dezember 2026)
 
