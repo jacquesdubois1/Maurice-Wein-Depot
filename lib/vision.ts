@@ -48,10 +48,29 @@ export type ModelFailure =
   | "unreachable"
   /** Der Dienst hat den Aufruf abgelehnt (Schlüssel, Abrechnung, Kontingent, Anfrage) */
   | "rejected"
+  /** HTTP 400 auf eine Anfrage mit Antwort-Schema: Es war dem Dienst vielleicht zu verschachtelt */
+  | "schema"
+  /** HTTP 404: Das Modell aus GEMINI_MODEL gibt es nicht */
+  | "model"
   /** Antwort unvollständig, blockiert oder kein lesbares JSON */
   | "invalid";
 
 export type ModelResult = { ok: true; data: unknown } | { ok: false; reason: ModelFailure };
+
+/** Wie gefragt wird. Leer = der übliche Weg; die Umwege wählt `nextAttempt`. */
+export type Attempt = {
+  /** Das Schema steht nur als Text in der Anweisung, statt die Antwort zu erzwingen */
+  schemaAsText?: boolean;
+  /** Das Modell der App statt des Modells aus GEMINI_MODEL */
+  defaultModel?: boolean;
+};
+
+/** Der Umweg nach einer Ablehnung – oder null, wenn ein weiterer Versuch nichts bringt. */
+export function nextAttempt(attempt: Attempt, reason: ModelFailure): Attempt | null {
+  if (reason === "schema" && !attempt.schemaAsText) return { ...attempt, schemaAsText: true };
+  if (reason === "model" && !attempt.defaultModel) return { ...attempt, defaultModel: true };
+  return null;
+}
 
 /** Ist ein Schlüssel für die KI hinterlegt? */
 export function isModelConfigured(): boolean {
@@ -74,6 +93,13 @@ function outputText(interaction: unknown): string {
   return text;
 }
 
+/** Liest das JSON-Objekt aus dem Text, auch wenn darum herum noch etwas steht (```json …```). */
+function parseObject(text: string): object {
+  const data: unknown = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+  if (typeof data !== "object" || data === null) throw new Error("kein Objekt");
+  return data;
+}
+
 /** Fehlermeldung des Dienstes in einer Zeile fürs Server-Log – ohne Daten des Aufrufs. */
 async function errorDetail(response: Response): Promise<string> {
   try {
@@ -93,16 +119,18 @@ async function errorDetail(response: Response): Promise<string> {
  * JSON-Objekt zurück – oder den Grund, warum es keine gibt. Wirft nie: Die App läuft
  * auch ohne KI weiter.
  */
-export async function askModel(request: ModelRequest): Promise<ModelResult> {
+export async function askModel(request: ModelRequest, attempt: Attempt = {}): Promise<ModelResult> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) return { ok: false, reason: "config" };
 
   const url = process.env.GEMINI_API_URL?.trim() || DEFAULT_URL;
-  const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const model = (!attempt.defaultModel && process.env.GEMINI_MODEL?.trim()) || DEFAULT_MODEL;
 
   const body = {
     model,
-    system_instruction: request.instructions,
+    system_instruction: attempt.schemaAsText
+      ? `${request.instructions}\n\nAntworte nur mit einem JSON-Objekt nach diesem Schema:\n${JSON.stringify(request.schema)}`
+      : request.instructions,
     // Erst der Text, dann das Bild (Empfehlung der Doku).
     input: request.image
       ? [
@@ -115,7 +143,11 @@ export async function askModel(request: ModelRequest): Promise<ModelResult> {
       thinking_level: "low",
       max_output_tokens: request.maxOutputTokens,
     },
-    response_format: { type: "text", mime_type: "application/json", schema: request.schema },
+    response_format: {
+      type: "text",
+      mime_type: "application/json",
+      ...(attempt.schemaAsText ? {} : { schema: request.schema }),
+    },
     // Nichts für spätere Abrufe aufbewahren (Standard wäre: speichern).
     store: false,
   };
@@ -149,6 +181,8 @@ export async function askModel(request: ModelRequest): Promise<ModelResult> {
   if (!response.ok) {
     const detail = await errorDetail(response);
     console.error(`KI-Aufruf abgelehnt (HTTP ${response.status}, Modell ${model}): ${detail}`);
+    if (response.status === 400 && !attempt.schemaAsText) return { ok: false, reason: "schema" };
+    if (response.status === 404 && model !== DEFAULT_MODEL) return { ok: false, reason: "model" };
     return { ok: false, reason: response.status >= 500 ? "unreachable" : "rejected" };
   }
 
@@ -167,9 +201,7 @@ export async function askModel(request: ModelRequest): Promise<ModelResult> {
   const status = (interaction as { status?: unknown })?.status;
   const text = outputText(interaction);
   try {
-    const data: unknown = JSON.parse(text);
-    if (typeof data !== "object" || data === null) throw new Error("kein Objekt");
-    return { ok: true, data };
+    return { ok: true, data: parseObject(text) };
   } catch {
     // Unvollständig (zu lang), blockiert oder kein JSON.
     console.error(`Antwort der KI unbrauchbar (Status ${String(status)}, ${text.length} Zeichen).`);

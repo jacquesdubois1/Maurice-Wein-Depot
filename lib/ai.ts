@@ -16,7 +16,7 @@ import {
 import { readGlassAnswer, type GlassAnswer } from "@/lib/glass-ai";
 import { readInfo, readScan, type AiFailure, type ScannedInfo, type ScannedWine } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
-import { askModel, isModelConfigured, type ModelImage, type ModelRequest } from "@/lib/vision";
+import { askModel, isModelConfigured, nextAttempt, type Attempt, type ModelImage, type ModelRequest } from "@/lib/vision";
 
 // Alle KI-Abfragen der App. Jede läuft über `ask`: erst das Tageslimit (SPEC §4:
 // höchstens 40 Aufrufe pro Tag, gezählt in der Datenbank), dann der Aufruf.
@@ -31,10 +31,37 @@ const INFO_TIMEOUT_MS = 20_000;
 /** Zeit für die Frage nach dem Glas: Sie läuft beim Speichern mit und soll es nicht aufhalten. */
 const GLASS_TIMEOUT_MS = 10_000;
 
+/**
+ * Der Weg, der zuletzt geklappt hat. Lehnt der Dienst das Schema oder den Modellnamen ab,
+ * soll nicht jede Abfrage erneut daran scheitern und das Tageslimit doppelt belasten.
+ */
+let workingAttempt: Attempt = {};
+
 async function ask(request: ModelRequest): Promise<AiResult<unknown>> {
   // Ohne Schlüssel gibt es nichts zu zählen.
   if (!isModelConfigured()) return { ok: false, reason: "config" };
 
+  // Alle Versuche zusammen bekommen nicht mehr Zeit als einer.
+  const deadline = Date.now() + request.timeoutMs;
+  let attempt = workingAttempt;
+  for (;;) {
+    const timeoutMs = deadline - Date.now();
+    if (timeoutMs <= 0) return { ok: false, reason: "timeout" };
+    const result = await askOnce({ ...request, timeoutMs }, attempt);
+    if (result.ok) {
+      workingAttempt = attempt;
+      return result;
+    }
+    if (!result.next) return { ok: false, reason: result.reason };
+    attempt = result.next;
+  }
+}
+
+/** Ein gezählter Aufruf. `next` nennt den Umweg, falls sich ein weiterer Versuch lohnt. */
+async function askOnce(
+  request: ModelRequest,
+  attempt: Attempt,
+): Promise<{ ok: true; value: unknown } | { ok: false; reason: AiFailure; next?: Attempt | null }> {
   // Zählen vor dem Aufruf: Auch ein Aufruf, der scheitert, kann Geld gekostet haben.
   const supabase = await createClient();
   const { data: count, error } = await supabase.rpc("use_ai_call");
@@ -44,7 +71,7 @@ async function ask(request: ModelRequest): Promise<AiResult<unknown>> {
   }
   if (count === null) return { ok: false, reason: "limit" };
 
-  const result = await askModel(request);
+  const result = await askModel(request, attempt);
   if (result.ok) return { ok: true, value: result.data };
   switch (result.reason) {
     case "config":
@@ -53,7 +80,7 @@ async function ask(request: ModelRequest): Promise<AiResult<unknown>> {
     default:
       // Auch wenn der KI-Dienst nicht antwortet: Mit der Verbindung des Handys hat das
       // nichts zu tun. «unreachable» meldet nur der Browser, wenn er die App nicht erreicht.
-      return { ok: false, reason: "failed" };
+      return { ok: false, reason: "failed", next: nextAttempt(attempt, result.reason) };
   }
 }
 

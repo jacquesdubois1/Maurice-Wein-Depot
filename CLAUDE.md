@@ -492,7 +492,11 @@ Erster Lauf beim Auftraggeber (21.12.2026, Vercel + echtes Supabase + echtes Gem
 Foto-Upload und Anzeige des Fotos funktionieren. Der Scan wurde von Gemini mit HTTP 400 abgelehnt
 («schema produces a constraint that has too many states for serving») – Ursache `maxItems` im
 Antwort-Schema. Seither stehen in den Schemas keine Grenzen mehr (`lib/ai-prompts.ts`, mit Test).
-**Ob der Scan damit durchläuft, ist noch nicht bestätigt.** Der Grund einer Ablehnung steht jeweils
+Am 24.12.2026 scheiterte der Scan auf dem Handy erneut («konnte gerade nicht gelesen werden»), Grund
+unbekannt, weil das Log fehlt. Seither gibt es zwei Umwege (`nextAttempt` in `lib/vision.ts`): Bei
+HTTP 400 fragt die App nochmals und nennt das Schema nur im Text, bei HTTP 404 nimmt sie statt
+`GEMINI_MODEL` das Modell der App. Jeder Versuch zählt zum Tageslimit; der Weg, der klappt, wird
+gemerkt, solange der Server läuft. **Ob der Scan damit durchläuft, ist noch nicht bestätigt.** Der Grund einer Ablehnung steht jeweils
 im Vercel-Log unter `/api/scan` («KI-Aufruf abgelehnt …»).
 
 **Ablauf beim Erfassen** (`components/wine/scan-steps.tsx`, `use-label-scan.ts`, `wine-form.tsx`)
