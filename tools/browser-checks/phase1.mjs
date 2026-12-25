@@ -107,7 +107,7 @@ check(
   "Vier Tabs, Merkliste ganz links",
   (await page.locator("nav a span").allTextContents()).join(",") === "Merkliste,Keller,Gläser,Mehr",
 );
-check("In der Mitte der Scan-Knopf", (await page.locator("nav li").nth(2).getByRole("link", { name: "Scan: Wein erfassen", exact: true }).isVisible()));
+check("In der Mitte der Scan-Knopf", (await page.locator("nav li").nth(2).getByRole("link", { name: "Scan", exact: true }).isVisible()));
 for (const [tab, label, route, file] of [
   ["Merkliste", "Merkliste", "/merkliste", "04-merkliste"],
   ["Gläser", "Glas-Finder", "/glas-finder", "05-glas-finder"],

@@ -26,19 +26,21 @@ export function CategoryTiles({ tiles }: { tiles: readonly CategoryTile[] }) {
           aria-pressed={active}
           onClick={onClick}
           // Bei drei Arten füllt die letzte die ganze Breite.
-          className={`press flex min-h-31 flex-col items-start rounded-[1.375rem] px-4 py-3 text-left select-none odd:last:col-span-2 short:min-h-24 short:odd:last:col-span-1 ${TILE[category]} ${
+          className={`press flex min-h-18 flex-col items-start justify-center rounded-[1.25rem] px-4 py-2 text-left select-none odd:last:col-span-2 short:odd:last:col-span-1 ${TILE[category]} ${
             active ? "ring-3 ring-ink ring-offset-2" : ""
           }`}
         >
           <WineBottle
             category={category}
             onWine
-            className="absolute top-3 right-2 h-42 rotate-14 max-[24rem]:top-11 max-[24rem]:right-1 short:opacity-0"
+            className="absolute top-2 right-3 h-26 rotate-14 max-[24rem]:right-0 max-[24rem]:h-24 max-[22rem]:opacity-0 short:opacity-0"
           />
           {/* Über der Flasche: Bei grosser Schrift bleibt das Wort lesbar. */}
           <span className="relative block text-lg leading-6 font-bold">{CATEGORY_NAMES[category]}</span>
-          <span className="relative block leading-6 tabular-nums">{formatWines(count)}</span>
-          {active ? <span className="relative mt-1 block leading-6 font-medium">Gewählt</span> : null}
+          {/* Die Zahl steht bei gewählter Art schon oben im Kopf; so bleibt die Kachel gleich hoch. */}
+          <span className={`relative block leading-6 ${active ? "font-medium" : "tabular-nums"}`}>
+            {active ? "Gewählt" : formatWines(count)}
+          </span>
         </button>
       ))}
     </div>

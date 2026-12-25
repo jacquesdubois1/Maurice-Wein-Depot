@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  openScan,
   EMAIL,
   PASSWORD,
   answer,
@@ -98,7 +99,7 @@ try {
   // Der Scan-Knopf steht immer da: erst antippen, wenn der Keller wirklich offen ist.
   await page.waitForURL(`${base}/`, patient);
   await cellarReady(page, patient);
-  await page.getByRole("link", { name: "Scan: Wein erfassen", exact: true }).click();
+  await openScan(page, "In den Keller");
   await page.getByRole("heading", { level: 1, name: "Wein erfassen" }).waitFor(patient);
   // Seit Phase 4 beginnt «Wein erfassen» mit dem Foto.
   await seen(page.getByRole("button", { name: "Ohne Foto erfassen", exact: true })).click(patient);

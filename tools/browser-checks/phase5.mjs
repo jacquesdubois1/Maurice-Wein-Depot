@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { account, setAiCalls, storedPhotos, wipe } from "../local-supabase/local.mjs";
 import { BAROLO_LABEL, labelPhoto } from "./labels.mjs";
 import {
+  openScan,
   BASE,
   PASSWORD,
   answer,
@@ -143,13 +144,34 @@ console.log("Leere Merkliste");
 await login(page, EMAIL, PASSWORD);
 await openList();
 check("Leerer Zustand sagt, wozu die Merkliste dient", await words("Noch kein Wein gemerkt").isVisible());
-check("Hauptknopf «Wein merken» ist da", await link("Scan: Wein merken").isVisible());
+check("Hauptknopf «Wein merken» ist da", await link("Scan").isVisible());
 check("Tab «Merkliste» ist hervorgehoben", (await page.locator("nav a[aria-current=page]").textContent())?.trim() === "Merkliste");
 await checkRules(page, "Leere Merkliste");
 await shot("p5-01-merkliste-leer");
 
 console.log("Wein merken: nur der Name");
-await link("Scan: Wein merken").click();
+await link("Scan").click();
+await page.waitForURL(`${BASE}/scan`);
+const goals = await page.getByRole("main").getByRole("listitem").filter({ visible: true }).allInnerTexts();
+check(
+  "«Scan» fragt zuerst, wofür das Foto ist",
+  goals.length === 3 && ["In den Keller", "Auf die Merkliste", "Nur das Glas finden"].every((goal, index) => goals[index].startsWith(goal)),
+  JSON.stringify(goals),
+);
+await openScan(page, "Nur das Glas finden");
+await page.waitForURL(`${BASE}/glas-finder`);
+check("«Nur das Glas finden» führt zum Glas-Finder", await eventually(() => button("Wein eintippen").isVisible()));
+await openList();
+await openScan(page, "In den Keller");
+await button("Ohne Foto erfassen").waitFor();
+check("Beim Erfassen steht im Kopf, wohin der Wein kommt", await words("Kommt in deinen Keller").isVisible());
+// Falsch gewählt: nochmals «Scan», anderes Ziel. «Zurück» führt danach zur Liste, nicht ins falsche Formular.
+await openScan(page, "Auf die Merkliste");
+await button("Ohne Foto merken").waitFor();
+check("Beim Merken steht im Kopf, wohin der Wein kommt", await words("Kommt auf deine Merkliste").isVisible());
+await page.goBack();
+check("Nach dem Umwählen führt «Zurück» zur Merkliste", await eventually(async () => new URL(page.url()).pathname === "/merkliste"), page.url());
+await openScan(page, "Auf die Merkliste");
 await button("Ohne Foto merken").waitFor();
 check("«Wein merken» beginnt mit dem Foto", await button("Etikett fotografieren").isVisible());
 await checkRules(page, "Foto-Schritt der Merkliste");
@@ -200,7 +222,7 @@ await shot("p5-04-gemerkt-nur-name");
 
 console.log("Wein merken mit Etikett-Foto");
 await openList();
-await link("Scan: Wein merken").click();
+await openScan(page, "Auf die Merkliste");
 await button("Etikett fotografieren").waitFor();
 await photoInput("Etikett fotografieren").setInputFiles(barolo);
 await words("Die Angaben stammen vom Etikett. Bitte prüfe sie, bevor du speicherst.").waitFor({ timeout: 30_000 });
@@ -253,7 +275,7 @@ await shot("p5-07-gemerkt-kauf-links");
 
 console.log("Wein mit Farbe, der nicht auf Riedels Liste steht");
 await openList();
-await link("Scan: Wein merken").click();
+await openScan(page, "Auf die Merkliste");
 await button("Ohne Foto merken").click();
 await field("Name des Weins").fill("Humagne Rouge");
 await button("Weitere Angaben eintragen").click();

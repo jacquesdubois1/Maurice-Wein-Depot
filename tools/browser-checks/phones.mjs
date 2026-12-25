@@ -8,6 +8,7 @@
 import { inflateSync } from "node:zlib";
 
 import {
+  openScan,
   BASE,
   EMAIL,
   EMPTY_CELLAR,
@@ -173,7 +174,7 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     await checkRules(page, `${title} · Keller mit Weinen`);
     await snap("keller-weine");
 
-    const add = link("Scan: Wein erfassen");
+    const add = link("Scan");
     const scan = async () => {
       const box = await add.boundingBox();
       const bar = await page.locator("nav").boundingBox();
@@ -229,7 +230,7 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     );
 
     // --- Filter ---
-    const white = seen(page.getByRole("button", { name: /^Weiss \d+ Weine?/ }));
+    const white = seen(page.getByRole("button", { name: /^Weiss / }));
     await white.tap();
     check(`${title} · Ein Tipp auf «Weiss» filtert`, await eventually(async () => (await cellarHeadline(page)) !== before && (await white.getAttribute("aria-pressed")) === "true"), await cellarHeadline(page));
     await checkRules(page, `${title} · Keller mit einem Tipp gefiltert`);
@@ -432,7 +433,13 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     // --- Wein erfassen ---
     await link("Zum Keller").tap();
     await cellarReady(page);
-    await link("Scan: Wein erfassen").tap();
+    await link("Scan").tap();
+    await heading("Scan").waitFor();
+    // Der Knopf bleibt stehen und federt nach dem Tipp noch zurück: erst dann messen.
+    await page.waitForTimeout(700);
+    await checkRules(page, `${title} · Scan: wofür ist das Foto?`);
+    await snap("scan-auswahl");
+    await openScan(page, "In den Keller", "tap");
     await heading("Wein erfassen").waitFor();
     // Seit Phase 4 beginnt «Wein erfassen» mit dem Foto.
     await button("Etikett fotografieren").waitFor();
@@ -656,7 +663,7 @@ for (const phone of PHONES) {
       }
       if (tab === "Keller" && !turned) {
         const text = await position(seen(page.getByText("Sobald du den ersten Wein erfasst, liegt er hier")));
-        const add = await position(page.getByRole("link", { name: "Scan: Wein erfassen", exact: true }));
+        const add = await position(page.getByRole("link", { name: "Scan", exact: true }));
         check(
           `${title} · Keller: Der Scan-Knopf liegt nicht auf dem leeren Zustand`,
           text.free && text.bottom <= add.top,

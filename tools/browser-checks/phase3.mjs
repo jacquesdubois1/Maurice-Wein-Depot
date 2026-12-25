@@ -6,6 +6,7 @@
 // Beginn. Aufruf und Voraussetzungen: siehe README.md in diesem Ordner.
 import { account, wipe } from "../local-supabase/local.mjs";
 import {
+  openScan,
   BASE,
   PASSWORD,
   SHOTS,
@@ -176,12 +177,12 @@ console.log("— Ohne Login —");
 console.log("— Leerer Keller —");
 await login(page, EMAIL, PASSWORD);
 check("Leerer Keller sagt, was fehlt", await shows(page.getByRole("heading", { name: "Noch keine Flasche im Keller" })));
-check("Knopf «Wein erfassen» ist da", await link("Scan: Wein erfassen").isVisible());
+check("Knopf «Wein erfassen» ist da", await link("Scan").isVisible());
 await checkRules(page, "Leerer Keller");
 await shot("p3-01-keller-leer");
 
 console.log("— Wein erfassen: Prüfung der Eingaben —");
-await link("Scan: Wein erfassen").click();
+await openScan(page, "In den Keller");
 await page.waitForURL(`${BASE}/wein/neu`);
 await byHand(page);
 check("Seite «Wein erfassen» öffnet sich", (await heading().textContent()).trim() === "Wein erfassen");
@@ -296,7 +297,7 @@ await page.locator("nav").getByRole("link", { name: "Merkliste" }).click();
 await page.waitForURL(`${BASE}/merkliste`);
 await page.locator("nav").getByRole("link", { name: "Keller" }).click();
 await page.waitForURL(`${BASE}/`);
-await link("Scan: Wein erfassen").click();
+await openScan(page, "In den Keller");
 await page.waitForURL(`${BASE}/wein/neu`);
 await byHand(page);
 check(
@@ -707,7 +708,7 @@ check("Der andere Nebbiolo zeigt das neue Glas", await shows(words("Syrah / Shir
 await link("Zum Keller").click();
 await page.waitForURL(`${BASE}/`);
 
-await link("Scan: Wein erfassen").click();
+await openScan(page, "In den Keller");
 await page.waitForURL(`${BASE}/wein/neu`);
 await byHand(page);
 check("Neues Formular ist leer", (await field("Name des Weins").inputValue()) === "" && (await page.getByText(/Dein Entwurf/).count()) === 0);
@@ -778,7 +779,7 @@ await save();
 console.log("— Ohne Netz —");
 await link("Zum Keller").click();
 await page.waitForURL(`${BASE}/`);
-await link("Scan: Wein erfassen").click();
+await openScan(page, "In den Keller");
 await page.waitForURL(`${BASE}/wein/neu`);
 await byHand(page);
 await field("Name des Weins").fill("Netzwein");

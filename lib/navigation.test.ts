@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activeTabId, backTarget, scanTarget, TABS } from "./navigation";
+import { activeTabId, backTarget, isScanStep, SCAN_GOALS, TABS } from "./navigation";
 
 describe("Tab-Leiste", () => {
   it("hat genau die vier Bereiche aus der Spezifikation, die Merkliste zuerst", () => {
@@ -33,11 +33,13 @@ describe("Tab-Leiste", () => {
     expect(activeTabId("/gibt-es-nicht")).toBeNull();
   });
 
-  it("der Scan-Knopf merkt auf der Merkliste und erfasst sonst im Keller", () => {
-    expect(scanTarget("merkliste").href).toBe("/merkliste/neu");
-    for (const id of ["keller", "glas-finder", "einstellungen", null] as const) {
-      expect(scanTarget(id).href).toBe("/wein/neu");
-    }
+  it("fragt beim Scan zuerst nach dem Ziel", () => {
+    expect(SCAN_GOALS.map((goal) => goal.href)).toEqual(["/wein/neu", "/merkliste/neu", "/glas-finder"]);
+  });
+
+  it("ersetzt beim erneuten Wählen die falsche Seite, sonst nicht", () => {
+    for (const path of ["/scan", "/wein/neu", "/merkliste/neu"]) expect(isScanStep(path)).toBe(true);
+    for (const path of ["/", "/merkliste", "/wein/0b0e7a52", "/glas-finder"]) expect(isScanStep(path)).toBe(false);
   });
 });
 

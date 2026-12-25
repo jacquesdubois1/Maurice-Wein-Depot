@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import { account, aiCalls, setAiCalls, storedPhotos, wipe } from "../local-supabase/local.mjs";
 import { BAROLO_LABEL, labelPhoto, wineListPhoto } from "./labels.mjs";
 import {
+  openScan,
   BASE,
   PASSWORD,
   answer,
@@ -196,7 +197,7 @@ async function openKeller() {
 /** Vom Keller zu «Wein erfassen»: der Schritt mit dem Foto. */
 async function openStart() {
   await openKeller();
-  await link("Scan: Wein erfassen").click();
+  await openScan(page, "In den Keller");
   await page.waitForURL(`${BASE}/wein/neu`);
   await button("Etikett fotografieren").waitFor();
   // Die Knöpfe zählen erst einen Moment nach dem Erscheinen – das Datei-Feld dahinter

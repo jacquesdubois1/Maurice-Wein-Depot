@@ -220,6 +220,12 @@ export async function cellarReady(page, options = {}) {
     .waitFor(options);
 }
 
+/** Über den Scan-Knopf zum Foto: zuerst wählen, wofür es ist («In den Keller», «Auf die Merkliste», …). */
+export async function openScan(page, goal, how = "click", options) {
+  await page.locator("nav").getByRole("link", { name: "Scan", exact: true })[how](options);
+  await page.getByRole("main").getByRole("link", { name: new RegExp(`^${goal}`) }).filter({ visible: true })[how](options);
+}
+
 /**
  * «Wein erfassen» beginnt seit Phase 4 mit dem Foto. Für alles, was nur das Formular
  * braucht: «Ohne Foto erfassen» und warten, bis das Formular dasteht. Liegt ein Entwurf

@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Wein erfassen" };
 
 export default function NewWinePage({ searchParams }: PageProps<"/wein/neu">) {
   return (
-    <Page title="Wein erfassen">
+    <Page title="Wein erfassen" line="Kommt in deinen Keller">
       <Suspense fallback={<Loading label="Das Formular wird geladen …" rows={8} />}>
         <NewWine searchParams={searchParams} />
       </Suspense>

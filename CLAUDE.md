@@ -192,7 +192,7 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
   den aktiven Tab und «Gekauft». Im Inhalt kein Weinrot als Schmuck (`wine-rot` ist die Farbe des Weins).
 - Nebenknöpfe, «−» und «+»: weiss (`surface`) mit dem kräftigen Rand. **Löschen ist nie gefüllt**, sonst
   sieht es aus wie der Hauptknopf.
-- **Ein gefüllter Knopf pro Bildschirm:** Steht auf der Seite ein Hauptknopf (Klasse `main-button`), ist der
+- **Ein gefüllter Knopf pro Bildschirm:** Steht auf der Seite ein Hauptknopf (Klasse `main-button`) oder die Auswahl von «Scan», ist der
   Scan-Knopf nur umrandet (Variante `busy:` in `app/globals.css`).
 - **Farben der Arten:** kräftig auf den Kacheln (`tile-*`), zart hinter Foto und Flasche (`tint-*`). Nur dafür.
 - **Antippen** (`press`): Der Knopf gibt nach (0.96), beim Loslassen läuft ein Lichtkreis darüber.
@@ -207,8 +207,8 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
 - Darüber bleibt die Kopfzeile stehen: Logo, auf Unterseiten eines Weins «‹ Keller» oder
   «‹ Merkliste» (`backTarget`). Sie liegt im Layout und nicht in der Seite, weil Next verlassene Seiten
   unsichtbar im Dokument behält. Fehlerseite und «Seite nicht gefunden» nehmen `AppHeader`.
-- Tab-Leiste unten: weiss mit Haarlinie, in der Mitte der runde Scan-Knopf (öffnet auf der Merkliste
-  «Wein merken», sonst «Wein erfassen»; so heisst er auch für Vorleseprogramme). Der aktive Tab hebt sich nicht nur
+- Tab-Leiste unten: weiss mit Haarlinie, in der Mitte der runde Scan-Knopf (führt überall
+  zuerst zur Frage, wofür das Foto ist). Der aktive Tab hebt sich nicht nur
   durch die Farbe ab: Sein Wort steht in 700 statt 400, sein Symbol ist getönt (`filled` in `components/icons.tsx`).
 - Das Logo bleibt, wie es ist: weiss auf Weinrot (`components/brand/wordmark.svg`). Nicht umfärben.
 
@@ -760,6 +760,10 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
 - **Standard-Lagerorte:** SQL-Funktion `ensure_default_locations()`, aufgerufen beim Login und als
   Sicherheitsnetz beim ersten Lesen (`lib/locations.ts`). Damit das «erste Login» eindeutig bleibt,
   darf der letzte Lagerort später nicht gelöscht werden.
+- **Zuerst das Ziel, dann das Foto** (Wunsch vom 25.12.2026): «Scan» öffnet `/scan` mit drei Wegen: «In den Keller»,
+  «Auf die Merkliste», «Nur das Glas finden» (`SCAN_GOALS`). Die Wahl ersetzt `/scan` im Verlauf, und wer in einem
+  neuen Formular nochmals «Scan» antippt, ersetzt auch dieses (`isScanStep`): «Zurück» führt immer zur Liste. Die
+  Formulare sagen im Kopf, wohin der Wein kommt.
 - **Scan-Knopf in der Mitte der Tab-Leiste** (seit 25.12.2026, wie bei Vivino) statt unten rechts (SPEC §8). Damit fünf
   Felder mit 18-px-Schrift Platz haben, heissen die hinteren Tabs kurz «Gläser» und «Mehr»; die Seiten behalten ihre Titel.
 - **Keller (Phase 3):** Was über den Wortlaut der SPEC hinausgeht, steht im Abschnitt «Keller» –
@@ -789,6 +793,7 @@ app/                     Seiten. (app)/ = alles nach dem Login mit Kopfzeile und
   (app)/merkliste/       Liste, neu/, [id]/, [id]/bearbeiten/ und die Server Actions
   (app)/glas-finder/     Glas-Finder und die Server Action «Ähnlichstes Glas suchen»
   (app)/einstellungen/   Einstellungen und ihre Server Actions (Lagerorte, Glas-Regeln, Abmelden)
+  (app)/scan/            «Scan»: wählen, wofür das Foto ist
   api/scan/              Etikett lesen lassen (Route Handler, prüft die Sitzung selbst)
   api/export/            CSV-Export von Keller und Merkliste (prüfen die Sitzung selbst)
   api/keepalive/         täglicher Aufruf von Vercel (prüft CRON_SECRET)

@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Wein merken" };
 
 export default function NewWishPage() {
   return (
-    <Page title="Wein merken">
+    <Page title="Wein merken" line="Kommt auf deine Merkliste">
       <Suspense fallback={<Loading label="Das Formular wird geladen …" rows={8} />}>
         <NewWish />
       </Suspense>

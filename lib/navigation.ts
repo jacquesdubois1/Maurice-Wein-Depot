@@ -22,11 +22,21 @@ export function activeTabId(pathname: string): TabId | null {
   return match?.id ?? null;
 }
 
-/** Wohin der Scan-Knopf führt: im Bereich der Merkliste wird gemerkt, sonst im Keller erfasst. */
-export function scanTarget(activeId: TabId | null): { href: string; name: string } {
-  return activeId === "merkliste"
-    ? { href: "/merkliste/neu", name: "Scan: Wein merken" }
-    : { href: "/wein/neu", name: "Scan: Wein erfassen" };
+export type ScanGoalId = "keller" | "merkliste" | "glas";
+
+/** Der Scan-Knopf fragt zuerst, wofür das Foto ist. */
+export const SCAN_GOALS: ReadonlyArray<{ id: ScanGoalId; href: string; label: string; hint: string }> = [
+  { id: "keller", href: "/wein/neu", label: "In den Keller", hint: "Du hast ihn zu Hause" },
+  { id: "merkliste", href: "/merkliste/neu", label: "Auf die Merkliste", hint: "Zum späteren Kaufen" },
+  { id: "glas", href: "/glas-finder", label: "Nur das Glas finden", hint: "Ohne zu speichern" },
+];
+
+/**
+ * Ist man schon beim Erfassen? Dann ersetzt «Scan» diese Seite im Verlauf: Wer falsch gewählt
+ * hat und neu wählt, landet nach dem Speichern oder Abbrechen nicht im falschen Formular.
+ */
+export function isScanStep(pathname: string): boolean {
+  return pathname === "/scan" || pathname === "/wein/neu" || pathname === "/merkliste/neu";
 }
 
 /** Auf der Seite eines Weins steht im Kopf der Weg zurück zu seiner Liste, sonst das Logo. */

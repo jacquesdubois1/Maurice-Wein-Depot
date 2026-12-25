@@ -8,7 +8,7 @@ import {
   GearIcon,
   GlassIcon,
 } from "@/components/icons";
-import { TABS, scanTarget, type TabId } from "@/lib/navigation";
+import { TABS, type TabId } from "@/lib/navigation";
 
 const ICONS: Record<TabId, ComponentType<SVGProps<SVGSVGElement> & { filled?: boolean }>> = {
   keller: BottleIcon,
@@ -22,7 +22,15 @@ const ICONS: Record<TabId, ComponentType<SVGProps<SVGSVGElement> & { filled?: bo
  * Tab steht in Weinrot; damit er sich nicht nur durch die Farbe abhebt, ist sein Wort
  * kräftiger gesetzt und sein Symbol getönt. Die Wörter bleiben 18 px gross.
  */
-export function TabBarView({ activeId }: { activeId: TabId | null }) {
+export function TabBarView({
+  activeId,
+  scanOpen = false,
+  scanReplace = false,
+}: {
+  activeId: TabId | null;
+  scanOpen?: boolean;
+  scanReplace?: boolean;
+}) {
   const half = TABS.length / 2;
   return (
     <nav
@@ -33,7 +41,7 @@ export function TabBarView({ activeId }: { activeId: TabId | null }) {
         {TABS.slice(0, half).map((tab) => (
           <Tab key={tab.id} tab={tab} active={tab.id === activeId} />
         ))}
-        <ScanButton activeId={activeId} />
+        <ScanButton open={scanOpen} replace={scanReplace} />
         {TABS.slice(half).map((tab) => (
           <Tab key={tab.id} tab={tab} active={tab.id === activeId} />
         ))}
@@ -62,16 +70,16 @@ function Tab({ tab, active }: { tab: (typeof TABS)[number]; active: boolean }) {
 }
 
 /**
- * Der Hauptknopf der Listen: Etikett fotografieren. Er ragt ein Stück über die Leiste. Steht
+ * Der Hauptknopf der Listen: Er führt zur Frage, wofür das Foto ist, und dann zur Kamera. Er ragt ein Stück über die Leiste. Steht
  * auf der Seite schon ein Hauptknopf (Formulare, Glas-Finder), ist er nur umrandet.
  */
-function ScanButton({ activeId }: { activeId: TabId | null }) {
-  const { href, name } = scanTarget(activeId);
+function ScanButton({ open, replace }: { open: boolean; replace: boolean }) {
   return (
     <li className="flex shrink-0 items-center px-1">
       <Link
-        href={href}
-        aria-label={name}
+        href="/scan"
+        replace={replace}
+        aria-current={open ? "page" : undefined}
         data-scan
         className="press -my-4 flex size-18 -translate-y-3 flex-col items-center justify-center rounded-full border-2 border-action wine-fill leading-5 font-medium text-white shadow-float [--press-light:rgb(255_255_255/0.4)] busy:bg-surface busy:text-action busy:shadow-none short:my-0 short:h-12 short:w-auto short:translate-y-0 short:flex-row short:gap-2 short:px-4"
       >
