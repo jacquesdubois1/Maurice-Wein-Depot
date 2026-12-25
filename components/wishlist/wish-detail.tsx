@@ -9,6 +9,7 @@ import { BuyLinks } from "@/components/wine/buy-links";
 import { GlassName } from "@/components/wine/glass-name";
 import { LabelPhoto } from "@/components/wine/label-photo";
 import { Stars } from "@/components/wine/rating";
+import { MarketCard } from "@/components/wine/market-card";
 import { WineInfoCard } from "@/components/wine/wine-info-card";
 import { buyLinks } from "@/lib/buy-links";
 import { describeGlassSource } from "@/lib/glasses";
@@ -123,6 +124,10 @@ export async function WishDetail({ params }: { params: Promise<{ id: string }> }
             <BuyLinks links={links} />
           </Card>
         ) : null}
+
+        <MarketCard
+          wine={{ producer: wish.producer, name: wish.name, vintage: wish.vintage, appellation: wish.appellation }}
+        />
 
         <WineInfoCard id={wish.id} kind="wish" info={wish} />
 

@@ -104,8 +104,8 @@ check("Sitzungs-Cookie gilt rund 400 Tage", days >= 399, `${days} Tage`);
 
 console.log("— Tab-Leiste —");
 check(
-  "Vier Tabs in der Reihenfolge der Spezifikation",
-  (await page.locator("nav a span").allTextContents()).join(",") === "Keller,Merkliste,Glas-Finder,Einstellungen",
+  "Vier Tabs, Merkliste ganz links",
+  (await page.locator("nav a span").allTextContents()).join(",") === "Merkliste,Keller,Glas-Finder,Einstellungen",
 );
 for (const [label, route, file] of [
   ["Merkliste", "/merkliste", "04-merkliste"],

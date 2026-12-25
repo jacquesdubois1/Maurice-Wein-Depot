@@ -2,9 +2,10 @@
 // Läuft im Browser – die Liste wird einmal geladen und dort gefiltert, ohne Wartezeit
 // beim Tippen.
 
+import { CATEGORIES, CATEGORY_NAMES, categoryOf, type WineCategory } from "@/lib/category";
 import { DRINK_STATUSES, DRINK_STATUS_NAMES, drinkStatus, type DrinkStatus } from "@/lib/drinking";
 import { GLASS_SHORT_NAMES, normalizeTerm, type GlassKey, type WineColor } from "@/lib/glasses";
-import { COLOR_NAMES, formatBottles, formatWines } from "@/lib/wine-text";
+import { formatBottles, formatWines } from "@/lib/wine-text";
 
 /** Bestand eines Weins an einem Lagerort. */
 export type CellarStock = { locationId: string; count: number };
@@ -38,7 +39,7 @@ export type CellarFilter = {
   search: string;
   /** Leer = alle Lagerorte */
   locationId: string;
-  color: WineColor | "";
+  category: WineCategory | "";
   glass: GlassKey | "";
   /** Trinkreife: nur Weine mit Trinkfenster können passen */
   drink: DrinkStatus | "";
@@ -49,7 +50,7 @@ export type CellarFilter = {
 export const NO_FILTER: CellarFilter = {
   search: "",
   locationId: "",
-  color: "",
+  category: "",
   glass: "",
   drink: "",
   showEmpty: false,
@@ -111,7 +112,7 @@ export function filterCellar(wines: readonly CellarWine[], filter: CellarFilter,
   const words = searchWords(filter.search);
 
   return wines.filter((wine) => {
-    if (filter.color && wine.color !== filter.color) return false;
+    if (filter.category && categoryOf(wine) !== filter.category) return false;
     if (filter.glass && wine.glass !== filter.glass) return false;
     if (filter.drink && wineDrinkStatus(wine, year) !== filter.drink) return false;
 
@@ -140,10 +141,8 @@ export type QuickFilter = {
   change: Partial<CellarFilter>;
 };
 
-const COLOR_ORDER: readonly WineColor[] = ["rot", "weiss", "rose"];
-
 /**
- * Die gängigen Filter als runde Knöpfe unter der Suche: Farben, Lagerorte, Trinkreife. Es
+ * Die gängigen Filter als runde Knöpfe unter der Suche: Kategorien, Lagerorte, Trinkreife. Es
  * steht nur da, wovon es im Keller Flaschen gibt und was die Liste wirklich teilt – bei
  * nur Rotweinen gibt es keinen Knopf «Rot». Ein gesetzter Filter bleibt immer sichtbar,
  * damit er sich dort auch wieder lösen lässt.
@@ -157,7 +156,9 @@ export function quickFilters(
   const full = wines.filter((wine) => bottleCount(wine) > 0);
   const splits = (test: (wine: CellarWine) => boolean) => full.some(test) && !full.every(test);
 
-  const colors = COLOR_ORDER.filter((color) => filter.color === color || splits((wine) => wine.color === color));
+  const categories = CATEGORIES.filter(
+    (category) => filter.category === category || splits((wine) => categoryOf(wine) === category),
+  );
   const places = locations.filter(
     ({ id }) => filter.locationId === id || (locations.length > 1 && full.some((wine) => bottleCount(wine, id) > 0)),
   );
@@ -168,11 +169,11 @@ export function quickFilters(
   );
 
   return [
-    ...colors.map((color) => ({
-      key: `farbe-${color}`,
-      label: COLOR_NAMES[color],
-      active: filter.color === color,
-      change: { color: filter.color === color ? ("" as const) : color },
+    ...categories.map((category) => ({
+      key: `art-${category}`,
+      label: CATEGORY_NAMES[category],
+      active: filter.category === category,
+      change: { category: filter.category === category ? ("" as const) : category },
     })),
     ...places.map(({ id, name }) => ({
       key: `ort-${id}`,
@@ -194,7 +195,7 @@ export function isNarrowed(filter: CellarFilter): boolean {
   return (
     searchWords(filter.search).length > 0 ||
     filter.locationId !== "" ||
-    filter.color !== "" ||
+    filter.category !== "" ||
     filter.glass !== "" ||
     filter.drink !== ""
   );
@@ -205,7 +206,7 @@ export function filterSummary(filter: CellarFilter, locations: readonly CellarLo
   const location = locations.find((item) => item.id === filter.locationId);
   return [
     location?.name,
-    filter.color ? COLOR_NAMES[filter.color] : null,
+    filter.category ? CATEGORY_NAMES[filter.category] : null,
     filter.glass ? `Glas ${GLASS_SHORT_NAMES[filter.glass]}` : null,
     filter.drink ? DRINK_STATUS_NAMES[filter.drink] : null,
     filter.showEmpty ? "mit Ausgetrunkenen" : null,

@@ -14,7 +14,7 @@ export type Wish = Tables<"wishlist">;
 const PAGE = 1000;
 
 const CARD_COLUMNS =
-  "id, producer, name, vintage, country, region, appellation, grapes, color, sparkling, sweet, glass, seen_at, seen_on, price_seen, label_photo_path, created_at";
+  "id, producer, name, vintage, country, region, appellation, grapes, color, sparkling, sweet, glass, seen_at, seen_on, price_seen, label_photo_path, bought_at, created_at";
 
 /** Alle gemerkten Weine, neueste zuerst. */
 export async function getWishlist(): Promise<WishCard[]> {

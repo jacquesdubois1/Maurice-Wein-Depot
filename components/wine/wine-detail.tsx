@@ -19,6 +19,7 @@ import { LabelPhoto } from "./label-photo";
 import { Stars } from "./rating";
 import { StockPanel } from "./stock-panel";
 import { WineGone } from "./wine-gone";
+import { MarketCard } from "./market-card";
 import { WineInfoCard } from "./wine-info-card";
 
 /**
@@ -115,6 +116,10 @@ export async function WineDetail({ params }: { params: Promise<{ id: string }> }
         <Card>
           <StockPanel wineId={wine.id} rows={rows} />
         </Card>
+
+        <MarketCard
+          wine={{ producer: wine.producer, name: wine.name, vintage: wine.vintage, appellation: wine.appellation }}
+        />
 
         <WineInfoCard id={wine.id} kind="wine" info={wine} />
 

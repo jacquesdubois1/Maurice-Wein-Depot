@@ -507,8 +507,8 @@ const perdrixId = await createWine(
 await openKeller();
 await shows(cards().nth(3));
 check(
-  "Liste nach Produzent bzw. Name geordnet",
-  (await cardTitles()).join("|") === "Langhe Nebbiolo 2021|Chablis 2022|Oeil de Perdrix|Riserva Prüfstein 2019",
+  "Liste nach Art, darin nach Produzent bzw. Name geordnet",
+  (await cardTitles()).join("|") === "Langhe Nebbiolo 2021|Riserva Prüfstein 2019|Chablis 2022|Oeil de Perdrix",
   (await cardTitles()).join("|"),
 );
 check("Suche und Filter beginnen leer", (await field("Suche").inputValue()) === "" && (await button("Filter").isVisible()));
@@ -535,9 +535,9 @@ await button("Filter").click();
 await field("Lagerort").selectOption({ label: "Bern" });
 check("Filter Lagerort: Zahl an diesem Ort", await hasText(headline(), "5 Flaschen in Bern · 2 Weine"));
 check("Knopf nennt den Filter", await button("Filter: Bern").isVisible());
-await field("Farbe").selectOption({ label: "Rot" });
+await field("Art").selectOption({ label: "Rot" });
 check(
-  "Dazu Filter Farbe",
+  "Dazu Filter Art",
   (await hasText(headline(), "1 Flasche in Bern · 1 Wein")) && (await button("Filter: Bern, Rot").isVisible()) && (await cardTitles()).join() === "Langhe Nebbiolo 2021",
 );
 await checkRules(page, "Keller mit offenen Filtern");

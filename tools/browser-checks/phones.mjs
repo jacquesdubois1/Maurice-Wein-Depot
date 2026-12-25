@@ -30,7 +30,7 @@ import {
 // Kleines, übliches und grosses Samsung (Breite 320 / 360 / 480 px).
 const PHONES = ["Galaxy S9+", "Galaxy S24", "Galaxy A55"];
 const SHOT_PHONE = "Galaxy S24";
-const TABS = ["Keller", "Merkliste", "Glas-Finder", "Einstellungen"];
+const TABS = ["Merkliste", "Keller", "Glas-Finder", "Einstellungen"];
 
 const CELLAR_EMAIL = process.env.SEED_EMAIL ?? "keller@example.com";
 const CELLAR_PASSWORD = process.env.SEED_PASSWORD ?? "nur-lokal-zum-testen";
@@ -607,7 +607,7 @@ for (const phone of PHONES) {
     );
     check(
       `${title} · Aktiver Tab hebt sich nicht nur durch die Farbe ab: kräftigere Schrift, getöntes Symbol`,
-      frame.tabWeights.join(",") === "aktiv 500,andere 400,andere 400,andere 400" && frame.tintedIcons.join(",") === "page",
+      frame.tabWeights.join(",") === "andere 400,aktiv 500,andere 400,andere 400" && frame.tintedIcons.join(",") === "page",
       `${frame.tabWeights.join(", ")} · getönt: ${frame.tintedIcons.join(", ")}`,
     );
     check(`${title} · Tab-Leiste sitzt am unteren Rand`, frame.navBottom === frame.viewport.height, JSON.stringify(frame));

@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { MarketSource, WebAnswer } from "@/lib/market";
+
 // Der eine Ort, an dem die App mit dem KI-Anbieter spricht (SPEC §6: «hinter einer
 // einzigen Funktion, damit sich der Anbieter später tauschen lässt»). Zurzeit Google
 // Gemini über die Interactions API – ein einzelner HTTPS-Aufruf, ohne zusätzliche
@@ -31,8 +33,10 @@ export type ModelRequest = {
   /** Die Frage selbst */
   text: string;
   image?: ModelImage;
-  /** JSON-Schema der Antwort */
-  schema: Record<string, unknown>;
+  /** JSON-Schema der Antwort. Fehlt nur bei der Websuche */
+  schema?: Record<string, unknown>;
+  /** Mit der Google-Suche antworten: Das Ergebnis ist dann eine `WebAnswer`, kein JSON */
+  webSearch?: boolean;
   timeoutMs: number;
   maxOutputTokens: number;
   /** Bricht den Aufruf vorzeitig ab, z. B. wenn der Browser nicht mehr wartet */
@@ -93,6 +97,32 @@ function outputText(interaction: unknown): string {
   return text;
 }
 
+/** Text, Quellen und Googles Suchvorschläge einer Antwort mit Websuche. */
+function webAnswer(interaction: unknown): WebAnswer {
+  const sources: MarketSource[] = [];
+  let suggestions = "";
+  const steps = (interaction as { steps?: unknown })?.steps;
+  for (const step of Array.isArray(steps) ? steps : []) {
+    const { type, content, result } = (step ?? {}) as { type?: unknown; content?: unknown; result?: unknown };
+    if (type === "google_search_result" && Array.isArray(result)) {
+      for (const item of result) {
+        const html = (item as { search_suggestions?: unknown } | null)?.search_suggestions;
+        if (typeof html === "string" && html.trim()) suggestions = html;
+      }
+    }
+    if (type !== "model_output" || !Array.isArray(content)) continue;
+    for (const part of content) {
+      const annotations = (part as { annotations?: unknown } | null)?.annotations;
+      for (const item of Array.isArray(annotations) ? annotations : []) {
+        const { type: kind, url, title } = (item ?? {}) as { type?: unknown; url?: unknown; title?: unknown };
+        if (kind !== "url_citation" || typeof url !== "string") continue;
+        sources.push({ url, title: typeof title === "string" && title ? title : "Quelle" });
+      }
+    }
+  }
+  return { text: outputText(interaction), sources, suggestions };
+}
+
 /** Liest das JSON-Objekt aus dem Text, auch wenn darum herum noch etwas steht (```json …```). */
 function parseObject(text: string): object {
   const data: unknown = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
@@ -128,7 +158,7 @@ export async function askModel(request: ModelRequest, attempt: Attempt = {}): Pr
 
   const body = {
     model,
-    system_instruction: attempt.schemaAsText
+    system_instruction: attempt.schemaAsText && request.schema
       ? `${request.instructions}\n\nAntworte nur mit einem JSON-Objekt nach diesem Schema:\n${JSON.stringify(request.schema)}`
       : request.instructions,
     // Erst der Text, dann das Bild (Empfehlung der Doku).
@@ -143,11 +173,16 @@ export async function askModel(request: ModelRequest, attempt: Attempt = {}): Pr
       thinking_level: "low",
       max_output_tokens: request.maxOutputTokens,
     },
-    response_format: {
-      type: "text",
-      mime_type: "application/json",
-      ...(attempt.schemaAsText ? {} : { schema: request.schema }),
-    },
+    ...(request.webSearch ? { tools: [{ type: "google_search" }] } : {}),
+    ...(request.schema
+      ? {
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            ...(attempt.schemaAsText ? {} : { schema: request.schema }),
+          },
+        }
+      : {}),
     // Nichts für spätere Abrufe aufbewahren (Standard wäre: speichern).
     store: false,
   };
@@ -181,7 +216,7 @@ export async function askModel(request: ModelRequest, attempt: Attempt = {}): Pr
   if (!response.ok) {
     const detail = await errorDetail(response);
     console.error(`KI-Aufruf abgelehnt (HTTP ${response.status}, Modell ${model}): ${detail}`);
-    if (response.status === 400 && !attempt.schemaAsText) return { ok: false, reason: "schema" };
+    if (response.status === 400 && request.schema && !attempt.schemaAsText) return { ok: false, reason: "schema" };
     if (response.status === 404 && model !== DEFAULT_MODEL) return { ok: false, reason: "model" };
     return { ok: false, reason: response.status >= 500 ? "unreachable" : "rejected" };
   }
@@ -200,6 +235,7 @@ export async function askModel(request: ModelRequest, attempt: Attempt = {}): Pr
 
   const status = (interaction as { status?: unknown })?.status;
   const text = outputText(interaction);
+  if (request.webSearch && text.trim()) return { ok: true, data: webAnswer(interaction) };
   try {
     return { ok: true, data: parseObject(text) };
   } catch {

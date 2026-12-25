@@ -118,6 +118,7 @@ function readBody(req) {
 
 /** Welche der drei Fragen der App ist das? Erkennbar an der verlangten Form der Antwort. */
 function kindOf(body) {
+  if (body?.tools?.some((tool) => tool?.type === "google_search")) return "market";
   const properties = body?.response_format?.schema?.properties ?? {};
   if ("wines" in properties) return "scan";
   if ("glass" in properties) return "glass";
@@ -188,6 +189,13 @@ http
     if (mode === "error") return send(res, 500, error("api_error", "Internal error."));
     if (mode === "quota") return send(res, 429, error("quota_exceeded", "Quota exceeded."));
     if (mode === "garbage") return send(res, 200, interaction(body.model, "Das ist ein Barolo, glaube ich."));
+
+    if (kind === "market") {
+      const found = interaction(body.model, "Preis: CHF 48.00 (Beispielhandel, 2016)\nBewertung: 4.2 von 5 (Vivino)");
+      found.steps[0].content[0].annotations = [{ type: "url_citation", url: "https://example.com/barolo", title: "example.com", start_index: 0, end_index: 10 }];
+      found.steps.unshift({ type: "google_search_result", call_id: "x", result: [{ search_suggestions: "<a href='https://www.google.com/search?q=barolo'>Barolo Preis</a>" }] });
+      return send(res, 200, mode === "none" ? interaction(body.model, "Preis: unbekannt\nBewertung: unbekannt") : found);
+    }
 
     let answer = state.answers[kind] ?? DEFAULTS[kind] ?? {};
     if (kind === "scan" && mode === "many") answer = DEFAULTS.many;

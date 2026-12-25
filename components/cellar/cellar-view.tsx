@@ -6,7 +6,9 @@ import { useId, useMemo, useState, type FormEvent } from "react";
 import { Bottle } from "@/components/drawings/bottle";
 import { ChevronDownIcon, ChevronRightIcon, GlassIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { CategoryTitle } from "@/components/ui/category-title";
 import { CheckboxField, SelectField, TextField } from "@/components/ui/field";
+import { FilterChips } from "@/components/ui/filter-chips";
 import { DrinkBadge } from "@/components/wine/drink-badge";
 import { LabelPhoto } from "@/components/wine/label-photo";
 import {
@@ -23,12 +25,11 @@ import {
   type CellarLocation,
   type CellarWine,
 } from "@/lib/cellar";
+import { CATEGORIES, CATEGORY_NAMES, groupByCategory, type WineCategory } from "@/lib/category";
 import { DRINK_STATUSES, DRINK_STATUS_NAMES, type DrinkStatus } from "@/lib/drinking";
-import { GLASS_KEYS, GLASS_SHORT_NAMES, type GlassKey, type WineColor } from "@/lib/glasses";
+import { GLASS_KEYS, GLASS_SHORT_NAMES, type GlassKey } from "@/lib/glasses";
 import { thumbPath } from "@/lib/photos";
-import { COLOR_NAMES, wineKind, wineTitle } from "@/lib/wine-text";
-
-const COLORS: WineColor[] = ["rot", "weiss", "rose"];
+import { wineKind, wineTitle } from "@/lib/wine-text";
 
 /**
  * Die Liste im Keller mit Suche und Filtern. Gefiltert wird im Browser: Die Liste ist
@@ -103,25 +104,14 @@ export function CellarView({
           />
         </form>
 
-        {quick.length > 0 ? (
-          <div role="group" aria-label="Schnell filtern" className="flex flex-wrap gap-2">
-            {quick.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                aria-pressed={item.active}
-                onClick={() => set(item.change)}
-                className={`press min-h-12 select-none rounded-full border px-4 py-2 font-medium ${
-                  item.active
-                    ? "red-glass border-action text-white [--press-light:rgb(255_255_255/0.4)]"
-                    : "clear-glass border-line-strong text-ink"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        <FilterChips
+          chips={quick.map((item) => ({
+            key: item.key,
+            label: item.label,
+            active: item.active,
+            onClick: () => set(item.change),
+          }))}
+        />
 
         <button
           type="button"
@@ -153,14 +143,14 @@ export function CellarView({
               ))}
             </SelectField>
             <SelectField
-              label="Farbe"
-              value={filter.color}
-              onChange={(event) => set({ color: event.target.value as WineColor | "" })}
+              label="Art"
+              value={filter.category}
+              onChange={(event) => set({ category: event.target.value as WineCategory | "" })}
             >
-              <option value="">Alle Farben</option>
-              {COLORS.map((color) => (
-                <option key={color} value={color}>
-                  {COLOR_NAMES[color]}
+              <option value="">Alle Arten</option>
+              {CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {CATEGORY_NAMES[category]}
                 </option>
               ))}
             </SelectField>
@@ -204,19 +194,24 @@ export function CellarView({
       </div>
 
       {shown.length > 0 ? (
-        <ul className="mt-5 space-y-3">
-          {shown.map((wine) => (
-            <li key={wine.id}>
-              <WineCard
-                wine={wine}
-                locations={locations}
-                thumbs={thumbs}
-                year={year}
-                photoColumn={withPhotos}
-              />
-            </li>
-          ))}
-        </ul>
+        groupByCategory(shown).map((group) => (
+          <section key={group.category ?? "ohne"} className="mt-6">
+            <CategoryTitle title={group.title} count={group.wines.length} />
+            <ul className="mt-3 space-y-3">
+              {group.wines.map((wine) => (
+                <li key={wine.id}>
+                  <WineCard
+                    wine={wine}
+                    locations={locations}
+                    thumbs={thumbs}
+                    year={year}
+                    photoColumn={withPhotos}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       ) : (
         <div className="mt-5 rounded-2xl border border-line bg-surface p-5 shadow-card">
           <h2 className="text-lg font-medium">
@@ -279,7 +274,7 @@ function WineCard({
       )}
       <div className="min-w-0 flex-1">
         {wine.producer ? <p className="text-ink-muted">{wine.producer}</p> : null}
-        <h2 className="text-xl font-medium">{wineTitle(wine)}</h2>
+        <h3 className="text-xl font-medium">{wineTitle(wine)}</h3>
         <p className={`mt-1 tabular-nums ${empty ? "text-ink-muted" : ""}`}>
           {stockLine(wine, locations)}
         </p>

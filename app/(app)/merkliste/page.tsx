@@ -16,7 +16,10 @@ export default function MerklistePage() {
       <Suspense fallback={<Loading label="Die Merkliste wird geladen …" rows={4} />}>
         <Wishlist />
       </Suspense>
-      <AddButton href="/merkliste/neu">Wein merken</AddButton>
+      {/* Solange «In den Keller» offen ist, gehört der eine rote Knopf dem Formular. */}
+      <div className="group-has-[[data-move-form]]:hidden">
+        <AddButton href="/merkliste/neu">Wein merken</AddButton>
+      </div>
     </div>
   );
 }

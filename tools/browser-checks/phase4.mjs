@@ -43,8 +43,10 @@ const ai = {
   },
   reset: () => ai.call("/__reset"),
   mode: (mode) => ai.call("/__mode", mode),
-  log: async () => (await fetch(`${AI}/__log`)).json(),
-  calls: async (kind) => (await ai.log()).filter((entry) => entry.kind === kind).length,
+  all: async () => (await fetch(`${AI}/__log`)).json(),
+  /** Ohne die Suche nach Preis und Bewertung: Sie läuft nach jedem Scan nebenher. */
+  log: async () => (await ai.all()).filter((entry) => entry.kind !== "market"),
+  calls: async (kind) => (await ai.all()).filter((entry) => entry.kind === kind).length,
 };
 try {
   await ai.reset();
@@ -315,11 +317,25 @@ check("Nichts wird automatisch gespeichert", (await allWines()).length === 0);
   check("… mit Antwort-Schema, als JSON", call.has_schema === true && call.mime_type === "application/json");
   check("… ohne Speicherung beim Anbieter (store: false)", call.store === false);
   check("… Text zuerst, dann das Bild", (call.parts ?? []).join() === "text,image", (call.parts ?? []).join());
-  check("… gezählt für das Tageslimit", aiCalls() === 1, String(aiCalls()));
+  check("… gezählt für das Tageslimit, samt der Preissuche", await eventually(() => aiCalls() === 2), String(aiCalls()));
   check(
     "… und ohne Angaben zum Konto",
     !JSON.stringify(call).includes(EMAIL) && !JSON.stringify(call).includes(userId),
   );
+}
+{
+  console.log("Preis und Bewertung nach dem Scan");
+  const card = seen(page.locator("section").filter({ has: page.getByRole("heading", { name: "Preis und Bewertung", exact: true }) }));
+  check("Erscheint von selbst, mit Preis und Note", (await shows(card.getByText("CHF 48.00 (Beispielhandel, 2016)"))) && (await card.getByText("4.2 von 5 (Vivino)").isVisible()));
+  check("… mit Quelle", (await card.getByRole("link", { name: "example.com" }).getAttribute("href")) === "https://example.com/barolo");
+  check("… und Googles Suchvorschlägen, ohne Skripte", (await card.locator("iframe").getAttribute("sandbox")) === "allow-popups allow-popups-to-escape-sandbox");
+  const [call] = (await ai.all()).filter((entry) => entry.kind === "market");
+  check("Genau eine Suche, ohne Speicherung und ohne Konto", (await ai.calls("market")) === 1 && call.store === false && !JSON.stringify(call).includes(EMAIL), JSON.stringify(call));
+  await card.scrollIntoViewIfNeeded();
+  await shot("p4-13-preis");
+  const anonymous = await fetch(`${BASE}/api/market`, { method: "POST", body: JSON.stringify({ name: "Barolo" }) });
+  check("Ohne Anmeldung keine Suche", anonymous.status !== 200 || !(anonymous.headers.get("content-type") ?? "").includes("json"), String(anonymous.status));
+  check("… und kein Aufruf", (await ai.calls("market")) === 1);
 }
 {
   const stored = photos();
@@ -570,6 +586,20 @@ check("Nach dem Abbrechen bleibt nur das Foto des gespeicherten Weins", await ph
 
 // =======================================================================================
 console.log("— Tageslimit —");
+{
+  const [wine] = await allWines();
+  await page.goto(`${BASE}/wein/${wine.id}`);
+  const before = await ai.calls("market");
+  await ai.mode({ market: "none" });
+  await button("Preis suchen").click();
+  check("Nichts gefunden: Das steht so da", await shows(words("Zu diesem Wein war nichts Verlässliches zu finden")));
+  check("Beim gespeicherten Wein sucht die App erst auf Knopfdruck", (await ai.calls("market")) === before + 1);
+  await ai.mode({ market: "ok" });
+  await page.reload();
+  setAiCalls(userId, 40);
+  await button("Preis suchen").click();
+  check("Preissuche am Limit: freundlicher Hinweis", await shows(words("Für heute sind die KI-Abfragen aufgebraucht. Morgen geht es wieder.")));
+}
 setAiCalls(userId, 40);
 {
   const before = (await ai.log()).length;

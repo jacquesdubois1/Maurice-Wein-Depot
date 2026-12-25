@@ -18,6 +18,9 @@ export const WINE_MESSAGES = {
     "Diesen Wein gibt es inzwischen nicht mehr. Du kannst ihn jetzt als neuen Wein speichern.",
   infoSaveFailed: "Die Wein-Info konnte nicht gespeichert werden. Bitte versuche es nochmals.",
   wishGone: "Diesen Wein gibt es auf der Merkliste nicht mehr. Vielleicht wurde er auf dem anderen Gerät entfernt.",
+  wishTickFailed: "Das hat nicht geklappt. Bitte versuche es nochmals.",
+  wishMoveFailed: "Der Wein konnte nicht in den Keller gelegt werden. Bitte versuche es nochmals.",
+  wishStillListed: "Der Wein ist im Keller, steht aber noch auf der Merkliste. Bitte entferne ihn dort.",
   wishDeleteFailed: "Der Wein konnte nicht von der Merkliste entfernt werden. Bitte versuche es nochmals.",
 } as const;
 

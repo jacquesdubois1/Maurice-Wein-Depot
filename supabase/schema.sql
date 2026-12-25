@@ -230,6 +230,10 @@ create table if not exists public.wishlist (
   )
 );
 
+-- Abgehakt, also gekauft, aber noch nicht im Keller (leer = noch kaufen).
+alter table public.wishlist
+  add column if not exists bought_at timestamptz;
+
 create index if not exists wishlist_user_idx on public.wishlist (user_id);
 
 drop trigger if exists wishlist_set_updated_at on public.wishlist;

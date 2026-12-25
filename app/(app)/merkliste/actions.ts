@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { RedirectType, redirect, unstable_rethrow } from "next/navigation";
 
-import type { SaveWineResult, ActionResult } from "@/app/(app)/wein/actions";
+import { addToExistingWine, saveWine, type ActionResult, type SaveWineResult } from "@/app/(app)/wein/actions";
 import { chooseGlass, describeWineInfo } from "@/lib/ai";
 import { requireUser } from "@/lib/auth";
 import { zurichYear } from "@/lib/drinking";
@@ -17,9 +17,10 @@ import { isPhotoPath } from "@/lib/photos";
 import { INFO_MESSAGES } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 import { WINE_MESSAGES, wineErrorMessage } from "@/lib/wine-errors";
-import { coerceWineFormValues, parseWishForm } from "@/lib/wine-form";
+import { COLORS, MAX_BOTTLES, coerceWineFormValues, parseWishForm, wishToCellarValues } from "@/lib/wine-form";
 import { resolveGlass, withRule, type GlassFields } from "@/lib/wine-glass";
 import { getGlassRules } from "@/lib/wines";
+import { getWish } from "@/lib/wishlist";
 
 // Alles, was die Merkliste ändert. Wie bei den Weinen im Keller: Jede Aktion prüft zuerst
 // die Sitzung, liest die Eingaben selbst nochmals und gibt erwartbare Fehler als Wert zurück.
@@ -210,6 +211,83 @@ export async function generateWishInfo(wishId: string): Promise<ActionResult> {
     unstable_rethrow(error);
     console.error("Wein-Info nicht ergänzt:", error);
     return { ok: false, message: wineErrorMessage(error, INFO_MESSAGES.failed) };
+  }
+}
+
+/** Hakt einen Wein ab («Gekauft») oder nimmt das Häkchen wieder weg. */
+export async function setWishBought(wishId: string, bought: boolean): Promise<ActionResult> {
+  try {
+    await requireUser();
+    if (!isUuid(wishId)) return { ok: false, message: WINE_MESSAGES.wishGone };
+
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("wishlist")
+      .update({ bought_at: bought === true ? new Date().toISOString() : null })
+      .eq("id", wishId)
+      .select("id");
+    if (error) return { ok: false, message: wineErrorMessage(error, WINE_MESSAGES.wishTickFailed) };
+
+    refresh();
+    if (data.length === 0) return { ok: false, message: WINE_MESSAGES.wishGone, stale: true };
+    return { ok: true };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Gemerkter Wein nicht abgehakt:", error);
+    return { ok: false, message: wineErrorMessage(error, WINE_MESSAGES.wishTickFailed) };
+  }
+}
+
+/**
+ * «In den Keller» direkt aus der Liste: nur Lagerort und Anzahl. Gespeichert wird auf
+ * demselben Weg wie mit dem Formular «Wein erfassen»; liegt der Wein schon im Keller,
+ * kommen die Flaschen dort dazu. Danach verschwindet der Eintrag von der Merkliste.
+ */
+export async function moveWishToCellar(input: {
+  wishId: string;
+  locationId: string;
+  count: number;
+  /** Nur nötig, wenn beim gemerkten Wein die Farbe fehlt */
+  color?: string;
+}): Promise<ActionResult> {
+  try {
+    await requireUser();
+    const { wishId, locationId, count } = input ?? {};
+    if (!isUuid(wishId)) return { ok: false, message: WINE_MESSAGES.wishGone };
+    if (!isUuid(locationId)) return { ok: false, message: WINE_MESSAGES.locationGone };
+    if (!Number.isInteger(count) || count < 1 || count > MAX_BOTTLES) {
+      return { ok: false, message: WINE_MESSAGES.wishMoveFailed };
+    }
+
+    const wish = await getWish(wishId);
+    if (!wish) {
+      refresh();
+      return { ok: false, message: WINE_MESSAGES.wishGone, stale: true };
+    }
+
+    const color = wish.color ?? COLORS.find((candidate) => candidate === input.color) ?? null;
+    const values = wishToCellarValues({ ...wish, color }, [locationId]);
+    values.stock = [{ ...values.stock[0], locationId, count: String(count) }];
+
+    let saved = await saveWine({ id: null, values });
+    if (!saved.ok && saved.duplicate) saved = await addToExistingWine({ wineId: saved.duplicate.id, values });
+    if (!saved.ok) {
+      return { ok: false, message: saved.message ?? Object.values(saved.errors)[0] ?? WINE_MESSAGES.wishMoveFailed };
+    }
+
+    // Ab hier liegt der Wein im Keller. Scheitert das Entfernen, muss das klar gesagt werden:
+    // Ein zweiter Versuch würde die Flaschen nochmals dazuzählen.
+    const removed = await removeWish(wishId).catch((error) => {
+      unstable_rethrow(error);
+      console.error("Gemerkter Wein nicht entfernt:", error);
+      return { ok: false as const };
+    });
+    refresh();
+    return removed.ok ? { ok: true } : { ok: false, message: WINE_MESSAGES.wishStillListed, stale: true };
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Gemerkter Wein nicht in den Keller gelegt:", error);
+    return { ok: false, message: wineErrorMessage(error, WINE_MESSAGES.wishMoveFailed) };
   }
 }
 

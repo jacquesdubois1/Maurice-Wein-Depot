@@ -10,6 +10,7 @@ const wish = (input: Partial<WishCard> & Pick<WishCard, "id" | "name">): WishCar
   appellation: null,
   grapes: [],
   color: null,
+  bought_at: null,
   sparkling: false,
   sweet: false,
   glass: null,
@@ -46,10 +47,10 @@ describe("Merkliste: Reihenfolge und Suche (SPEC §8)", () => {
   });
 
   it("zählt in Worten", () => {
-    expect(wishHeadline(3, 3)).toBe("3 Weine gemerkt");
-    expect(wishHeadline(1, 1)).toBe("1 Wein gemerkt");
-    expect(wishHeadline(2, 5)).toBe("2 von 5 Weinen");
-    expect(wishHeadline(0, 1)).toBe("0 von 1 Wein");
+    expect(wishHeadline(3, 3, false)).toBe("3 Weine noch kaufen");
+    expect(wishHeadline(1, 1, true)).toBe("1 Wein gekauft");
+    expect(wishHeadline(2, 5, false)).toBe("2 von 5 Weinen");
+    expect(wishHeadline(0, 1, true)).toBe("0 von 1 Wein");
   });
 });
 

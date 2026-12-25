@@ -88,6 +88,7 @@ import { wishKind } from "@/lib/wish";
 
 import { GlassName } from "./glass-name";
 import { LabelPhoto } from "./label-photo";
+import { MarketCard } from "./market-card";
 import { RatingField } from "./rating";
 import { PhotoButton, ScanChoice, ScanProgress, ScanStart } from "./scan-steps";
 import { useLabelScan } from "./use-label-scan";
@@ -258,6 +259,8 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
   const [duplicate, setDuplicate] = useState<DuplicateWine | null>(null);
   // «Gekauft → in den Keller»: Der Wein ist gespeichert, jetzt die Frage zur Merkliste.
   const [stored, setStored] = useState<{ wineId: string } | null>(null);
+  // Der eben gelesene Wein: Zu ihm sucht die App Preis und Bewertung.
+  const [scanned, setScanned] = useState<{ wine: ScannedWine; run: number } | null>(null);
   const [signed, setSigned] = useState<Record<string, string>>(photoUrls ?? {});
   const saving = pending || done === "saved";
   const busy = pending || done !== null;
@@ -273,6 +276,7 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
     onWine: (wine: ScannedWine) => {
       setValues((current) => applyScan(current, wine));
       setErrors({});
+      setScanned((last) => (wine.name ? { wine, run: (last?.run ?? 0) + 1 } : null));
       if (wine.info) setInfoOpen(true);
     },
   });
@@ -944,6 +948,19 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
             </div>
           )}
         </Card>
+
+        {scanned?.wine.name ? (
+          <MarketCard
+            key={scanned.run}
+            auto
+            wine={{
+              producer: scanned.wine.producer,
+              name: scanned.wine.name,
+              vintage: scanned.wine.vintage,
+              appellation: scanned.wine.appellation,
+            }}
+          />
+        ) : null}
 
         <Card>
           <CardTitle>Wein</CardTitle>

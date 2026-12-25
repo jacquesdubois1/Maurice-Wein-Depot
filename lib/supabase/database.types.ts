@@ -282,6 +282,7 @@ export type Database = {
       wishlist: {
         Row: {
           appellation: string | null
+          bought_at: string | null
           buy_url: string | null
           color: Database["public"]["Enums"]["wine_color"] | null
           country: string | null
@@ -318,6 +319,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           appellation?: string | null
+          bought_at?: string | null
           buy_url?: string | null
           color?: Database["public"]["Enums"]["wine_color"] | null
           country?: string | null
@@ -353,6 +355,7 @@ export type Database = {
         }
         Update: {
           appellation?: string | null
+          bought_at?: string | null
           buy_url?: string | null
           color?: Database["public"]["Enums"]["wine_color"] | null
           country?: string | null

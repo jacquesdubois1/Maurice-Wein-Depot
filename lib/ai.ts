@@ -14,6 +14,7 @@ import {
   type WineFacts,
 } from "@/lib/ai-prompts";
 import { readGlassAnswer, type GlassAnswer } from "@/lib/glass-ai";
+import { MARKET_INSTRUCTIONS, marketQuestion, readMarket, type Market, type MarketFacts, type WebAnswer } from "@/lib/market";
 import { readInfo, readScan, type AiFailure, type ScannedInfo, type ScannedWine } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 import { askModel, isModelConfigured, nextAttempt, type Attempt, type ModelImage, type ModelRequest } from "@/lib/vision";
@@ -28,6 +29,8 @@ export type AiResult<T> = { ok: true; value: T } | { ok: false; reason: AiFailur
 const SCAN_TIMEOUT_MS = 20_000;
 /** Zeit für die Wein-Info ohne Bild. */
 const INFO_TIMEOUT_MS = 20_000;
+/** Zeit für die Suche nach Preis und Bewertung: Sie läuft nebenher. */
+const MARKET_TIMEOUT_MS = 25_000;
 /** Zeit für die Frage nach dem Glas: Sie läuft beim Speichern mit und soll es nicht aufhalten. */
 const GLASS_TIMEOUT_MS = 10_000;
 
@@ -113,6 +116,20 @@ export async function describeWineInfo(wine: InfoFacts): Promise<AiResult<Scanne
   });
   if (!result.ok) return result;
   return { ok: true, value: readInfo(result.value, wine.vintage ?? null) };
+}
+
+/** Sucht Preis und Bewertung im Internet. `null`: nichts mit Quelle gefunden. */
+export async function searchMarket(wine: MarketFacts, signal?: AbortSignal): Promise<AiResult<Market | null>> {
+  const result = await ask({
+    instructions: MARKET_INSTRUCTIONS,
+    text: marketQuestion(wine),
+    webSearch: true,
+    timeoutMs: MARKET_TIMEOUT_MS,
+    maxOutputTokens: 3000,
+    signal,
+  });
+  if (!result.ok) return result;
+  return { ok: true, value: readMarket(result.value as WebAnswer) };
 }
 
 /** Fragt nach dem Glas für einen Wein, der nicht auf Riedels Liste steht (SPEC §7). */

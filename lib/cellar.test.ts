@@ -174,14 +174,14 @@ describe("Filter", () => {
   });
 
   it("filtert nach Farbe und nach Glas", () => {
-    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, color: "weiss" }, 2026))).toEqual(["arvine"]);
-    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, color: "rose" }, 2026))).toEqual([]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, category: "weiss" }, 2026))).toEqual(["arvine"]);
+    expect(ids(filterCellar(CELLAR, { ...NO_FILTER, category: "rose" }, 2026))).toEqual([]);
     expect(ids(filterCellar(CELLAR, { ...NO_FILTER, glass: "pinot_noir" }, 2026))).toEqual(["barolo"]);
   });
 
   it("verbindet Suche und Filter", () => {
     expect(
-      ids(filterCellar(CELLAR, { search: "merlot", locationId: UETIKON.id, color: "rot", glass: "", drink: "", showEmpty: false }, 2026)),
+      ids(filterCellar(CELLAR, { search: "merlot", locationId: UETIKON.id, category: "rot", glass: "", drink: "", showEmpty: false }, 2026)),
     ).toEqual(["lynch"]);
   });
 
@@ -189,7 +189,7 @@ describe("Filter", () => {
     expect(filterSummary(NO_FILTER, LOCATIONS)).toEqual([]);
     expect(
       filterSummary(
-        { search: "x", locationId: BERN.id, color: "rose", glass: "syrah_shiraz", drink: "bald", showEmpty: true },
+        { search: "x", locationId: BERN.id, category: "rose", glass: "syrah_shiraz", drink: "bald", showEmpty: true },
         LOCATIONS,
       ),
     ).toEqual(["Bern", "Rosé", "Glas Syrah / Shiraz", "Bald trinken", "mit Ausgetrunkenen"]);
@@ -202,7 +202,7 @@ describe("Filter", () => {
     expect(isNarrowed({ ...NO_FILTER, showEmpty: true })).toBe(false);
     expect(isNarrowed({ ...NO_FILTER, search: "  " })).toBe(false);
     expect(isNarrowed({ ...NO_FILTER, search: "barolo" })).toBe(true);
-    expect(isNarrowed({ ...NO_FILTER, color: "rot" })).toBe(true);
+    expect(isNarrowed({ ...NO_FILTER, category: "rot" })).toBe(true);
   });
 });
 
@@ -310,12 +310,21 @@ describe("Filter mit einem Tipp", () => {
     const find = (filter: typeof NO_FILTER, label: string) =>
       quickFilters([red, white], filter, LOCATIONS, 2026).find((item) => item.label === label);
     const withRed = { ...NO_FILTER, ...find(NO_FILTER, "Rot")?.change };
-    expect(withRed.color).toBe("rot");
-    expect(find(withRed, "Rot")).toMatchObject({ active: true, change: { color: "" } });
-    expect({ ...withRed, ...find(withRed, "Weiss")?.change }.color).toBe("weiss");
+    expect(withRed.category).toBe("rot");
+    expect(find(withRed, "Rot")).toMatchObject({ active: true, change: { category: "" } });
+    expect({ ...withRed, ...find(withRed, "Weiss")?.change }.category).toBe("weiss");
   });
 
   it("ein gesetzter Filter bleibt sichtbar, auch wenn nichts mehr dazu passt", () => {
-    expect(labels([red], { ...NO_FILTER, color: "rose" })).toContain("Rosé");
+    expect(labels([red], { ...NO_FILTER, category: "rose" })).toContain("Rosé");
+  });
+});
+
+describe("Kategorie Champagner", () => {
+  it("findet Schaumwein jeder Farbe und trennt ihn vom Stillwein", () => {
+    const still = CELLAR.find((item) => item.id === "arvine")!;
+    const brut = { ...still, id: "brut", sparkling: true };
+    expect(ids(filterCellar([still, brut], { ...NO_FILTER, category: "schaum" }, 2026))).toEqual(["brut"]);
+    expect(ids(filterCellar([still, brut], { ...NO_FILTER, category: "weiss" }, 2026))).toEqual(["arvine"]);
   });
 });

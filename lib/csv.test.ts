@@ -141,6 +141,7 @@ describe("Merkliste", () => {
     seen_on: "2026-12-21",
     price_seen: 48.5,
     buy_url: "https://weinhandlung.ch/barolo",
+    bought_at: null,
   };
 
   it("Wo, wann und zu welchem Preis", () => {
@@ -150,6 +151,7 @@ describe("Merkliste", () => {
     expect(value("Entdeckt am")).toBe("21.12.2026");
     expect(value("Preis (CHF)")).toBe("48.50");
     expect(value("Shop-Link")).toBe("https://weinhandlung.ch/barolo");
+    expect(value("Gekauft am")).toBe("");
     expect(value("Farbe")).toBe("");
     expect(value("Glas")).toBe("");
     expect(value("Im Holz ausgebaut")).toBe("");

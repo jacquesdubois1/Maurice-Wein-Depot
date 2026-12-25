@@ -154,11 +154,12 @@ export type ExportWish = WineFacts & {
   seen_on: string | null;
   price_seen: number | null;
   buy_url: string | null;
+  bought_at: string | null;
 };
 
 /** Die Merkliste: eine Zeile pro gemerktem Wein. */
 export function wishlistCsv(wishes: readonly ExportWish[]): string {
-  const header = [...WINE_HEADER, "Entdeckt bei", "Entdeckt am", "Preis (CHF)", "Shop-Link", ...INFO_HEADER, "Gemerkt am"];
+  const header = [...WINE_HEADER, "Entdeckt bei", "Entdeckt am", "Preis (CHF)", "Shop-Link", ...INFO_HEADER, "Gemerkt am", "Gekauft am"];
   const rows = wishes.map((wish) => [
     ...wineCells(wish),
     wish.seen_at,
@@ -167,6 +168,7 @@ export function wishlistCsv(wishes: readonly ExportWish[]): string {
     wish.buy_url,
     ...infoCells(wish),
     day(wish.created_at),
+    day(wish.bought_at),
   ]);
   return toCsv(header, rows);
 }

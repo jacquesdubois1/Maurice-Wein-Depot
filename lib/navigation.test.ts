@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { activeTabId, TABS } from "./navigation";
 
 describe("Tab-Leiste", () => {
-  it("hat genau die vier Bereiche aus der Spezifikation, in dieser Reihenfolge", () => {
+  it("hat genau die vier Bereiche aus der Spezifikation, die Merkliste zuerst", () => {
     expect(TABS.map((tab) => tab.label)).toEqual([
-      "Keller",
       "Merkliste",
+      "Keller",
       "Glas-Finder",
       "Einstellungen",
     ]);

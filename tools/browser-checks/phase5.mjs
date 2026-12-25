@@ -280,7 +280,7 @@ check("In der Datenbank steht sie beim gemerkten Wein", (await wishNamed("Hauswe
 console.log("Liste: neueste zuerst, mit Suche");
 await openList();
 check("Neueste zuerst", JSON.stringify(await cardTitles()) === JSON.stringify(["Humagne Rouge", "Barolo Riserva 2016", "Hauswein"]), (await cardTitles()).join(" | "));
-check("Oben steht, wie viele Weine gemerkt sind", await words("3 Weine gemerkt").isVisible());
+check("Oben steht, wie viele Weine gemerkt sind", await words("3 Weine noch kaufen").isVisible());
 check("Die Karte zeigt, wo und zu welchem Preis", await seen(page.getByText(`Kronenhalle · ${today()} · CHF 48.00`)).isVisible());
 check("Das kleine Etikett ist zu sehen", await loaded(cards().locator("img")));
 await checkRules(page, "Merkliste mit Weinen");
@@ -311,6 +311,73 @@ await saved().waitFor();
   check("Farbe ergänzt: Jetzt gibt es ein Glas", wish?.color === "weiss" && wish?.glass !== null && wish?.glass_source === "riedel_liste", JSON.stringify([wish?.glass, wish?.glass_source, wish?.glass_match]));
   check("Die Wein-Info blieb unberührt", wish?.info_source === "ki");
   check("Die Notiz steht auf der Seite", await words("Offen im Glas, sehr frisch").isVisible());
+}
+
+console.log("Abhaken wie eine To-do-Liste, dann in den Keller");
+{
+  const { data: added, error } = await db
+    .from("wishlist")
+    .insert([{ name: "Abhak-Champagner", color: "rose", sparkling: true }, { name: "Abhak-Farblos", color: null, sparkling: false }])
+    .select("id");
+  if (error) throw new Error(error.message);
+  await openList();
+  const titles = () => page.getByRole("heading", { level: 2 }).filter({ visible: true }).allTextContents();
+  check("Unterteilt nach Art, Rosé-Champagner beim Champagner", (await titles()).join("|") === "Rotwein · 2|Weisswein · 1|Champagner & Schaumwein · 1|Farbe unbekannt · 1", (await titles()).join("|"));
+  await button("Champagner").click();
+  check("Runder Knopf «Champagner» filtert", (await cardTitles()).join() === "Abhak-Champagner");
+  await button("Champagner").click();
+
+  const tick = (name) => seen(page.getByRole("checkbox", { name: `${name}: Gekauft` }));
+  await tick("Abhak-Champagner").click();
+  check("Abgehakt: weg aus «Noch kaufen», mit «Rückgängig»", (await shows(button("Rückgängig"))) && (await tick("Abhak-Champagner").count()) === 0);
+  await checkRules(page, "Merkliste mit «Rückgängig»");
+  await button("Rückgängig").click();
+  check("«Rückgängig» holt ihn zurück", await shows(tick("Abhak-Champagner")));
+  await tick("Abhak-Champagner").click();
+  await button("Rückgängig").waitFor();
+  await tick("Abhak-Farblos").click();
+  await eventually(async () => (await wishNamed("Abhak-Farblos")).bought_at !== null);
+
+  await choice("Gekauft").click();
+  check("«Gekauft» zeigt die beiden", await eventually(async () => (await cardTitles()).length === 2), (await cardTitles()).join("|"));
+  await checkRules(page, "Merkliste «Gekauft»");
+  await shot("p5-12-merkliste-gekauft");
+  const entry = (name) => page.locator("main li").filter({ hasText: name }).filter({ visible: true });
+  await entry("Abhak-Champagner").getByRole("button", { name: "In den Keller" }).click();
+  const { data: places } = await db.from("locations").select("id, name").order("sort_order");
+  check("Der erste Lagerort ist vorgeschlagen, dazu eine Flasche", (await field("Lagerort").inputValue()) === places[0].id && (await field("Anzahl Flaschen").inputValue()) === "1");
+  check("Nur ein roter Knopf: «Wein merken» weicht dem Formular", !(await page.getByRole("link", { name: "Wein merken" }).isVisible()));
+  await sleep(0.6);
+  await checkRules(page, "Merkliste «In den Keller»");
+  await shot("p5-13-in-den-keller");
+  await field("Anzahl Flaschen").fill("6");
+  await button("In den Keller legen").click();
+  check("Meldung nach dem Einlagern", await shows(words(`6 Flaschen in ${places[0].name} eingelagert`), 15));
+  check("Von der Merkliste verschwunden", (await wishNamed("Abhak-Champagner")) === null);
+  const moved = (await wines()).find((wine) => wine.name === "Abhak-Champagner");
+  check("Im Keller mit sechs Flaschen und Glas", moved?.sparkling && moved?.glass && moved.stock.some((row) => row.location_id === places[0].id && row.bottle_count === 6), JSON.stringify(moved?.stock));
+
+  await db.from("wishlist").insert({ name: "Abhak-Champagner", color: "rose", sparkling: true, bought_at: new Date().toISOString() });
+  await openList();
+  await choice("Gekauft").click();
+  await entry("Abhak-Champagner").getByRole("button", { name: "In den Keller" }).click();
+  await button("In den Keller legen").click();
+  await shows(words(`1 Flasche in ${places[0].name} eingelagert`), 15);
+  const all = (await wines()).filter((wine) => wine.name === "Abhak-Champagner");
+  check("Liegt er schon im Keller, zählen die Flaschen dazu", all.length === 1 && all[0].stock[0].bottle_count === 7, JSON.stringify(all.map((wine) => wine.stock)));
+
+  await entry("Abhak-Farblos").getByRole("button", { name: "In den Keller" }).click();
+  await button("In den Keller legen").click();
+  check("Ohne Farbe wird danach gefragt", await shows(words("Bitte wähle die Farbe des Weins.")));
+  await choice("Weiss").click();
+  await button("In den Keller legen").click();
+  check("Mit Farbe klappt es", await eventually(async () => (await wines()).some((wine) => wine.name === "Abhak-Farblos" && wine.color === "weiss"), 15));
+
+  await page.goto(BASE);
+  await cards().first().waitFor();
+  check("Der Keller ist gleich unterteilt", (await titles()).join("|") === "Weisswein · 1|Champagner & Schaumwein · 1", (await titles()).join("|"));
+  await db.from("wines").delete().like("name", "Abhak-%");
+  await db.from("wishlist").delete().in("id", added.map((row) => row.id));
 }
 
 console.log("Gekauft → in den Keller: abbrechen");

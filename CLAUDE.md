@@ -44,7 +44,8 @@ status». In Vercel gesetzt: `NEXT_PUBLIC_SUPABASE_URL`,
 ### Nicht im Umfang – nicht bauen
 
 Konsum-Historie und Statistiken · automatische Preis- oder Shop-Abfragen, Scraping · Bewertungen, Punkte
-oder Preise von der KI · mehrere Benutzer, Teilen, Rollen · Offline-Erfassung mit Synchronisation ·
+oder Preise von der KI (Ausnahme seit 25.12.2026: gefunden per Google-Suche und mit Quelle, siehe
+«Merkliste und Kauf-Links») · mehrere Benutzer, Teilen, Rollen · Offline-Erfassung mit Synchronisation ·
 native Android-App.
 
 ## Befehle
@@ -150,7 +151,8 @@ Handy gebaut und dort geprüft.
 - **Keine versteckten Gesten, nichts nur per Hover.** Symbole nie ohne Wort daneben.
 - **Ladezustände sichtbar** (`components/ui/loading.tsx`), **Fehler in normaler Sprache** ohne Fachbegriffe
   (`components/ui/notice.tsx`, `components/error-view.tsx`). Eingaben nach einem Fehler nie verwerfen.
-- Tabs laut SPEC §8: Keller, Merkliste, Glas-Finder, Einstellungen (`lib/navigation.ts`).
+- Tabs: Merkliste, Keller, Glas-Finder, Einstellungen (`lib/navigation.ts`; Reihenfolge auf Wunsch des
+  Auftraggebers vom 25.12.2026, abweichend von SPEC §8). Die App öffnet weiterhin im Keller.
 - Geprüft wird mit `tools/browser-checks/` bei 320 bis 480 px Breite, hoch und quer.
 
 ## Gestaltung – gilt für jeden Bildschirm
@@ -441,7 +443,9 @@ Einstellungen, Export».
   (`lib/cellar.ts`) und bleiben stehen, wenn man einen Wein öffnet und zurückkommt. Gesucht wird in
   Produzent, Name, Region und Rebsorten, dazu in Appellation, Land und Jahrgang. Oben steht, was
   gerade gezeigt wird («35 Flaschen · 10 Weine», mit Ort-Filter «16 Flaschen in Bern · 5 Weine»).
-  Feste Reihenfolge: Produzent, Name, Jahrgang. Filter: Lagerort, Farbe, Glas, Trinkreife.
+  Feste Reihenfolge: Produzent, Name, Jahrgang. Filter: Lagerort, Art, Glas, Trinkreife.
+  **Vier Arten** (`lib/category.ts`, Wunsch vom 25.12.2026) gliedern Keller und Merkliste: Rotwein,
+  Weisswein, Rosé, Champagner & Schaumwein. Jeder Schaumwein gehört unabhängig von der Farbe zur letzten.
   **Runde Knöpfe unter der Suche** (Wunsch des Auftraggebers, 22.12.2026; `quickFilters`): Farben,
   Lagerorte, «Trinkreif» und «Bald trinken» – ein Tipp setzt, der nächste löst. Es steht nur da, wovon
   es Flaschen gibt und was die Liste teilt. Alles Weitere bleibt unter «Filter».
@@ -560,6 +564,16 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
 
 ## Merkliste und Kauf-Links (SPEC §8) – so ist es gebaut (Phase 5)
 
+- **Liste zum Abhaken** (Wunsch vom 25.12.2026): Umschalter «Noch kaufen» / «Gekauft»
+  (`wishlist.bought_at`), gegliedert nach Art. «Gekauft» hakt ab, mit «Rückgängig» oben (unten liegt
+  «Wein merken»). Unter «Gekauft» legt «In den Keller» (`move-to-cellar.tsx`, `moveWishToCellar`) den Wein
+  mit Lagerort und Anzahl in den Bestand; ist er schon dort, kommen die Flaschen dazu. Danach
+  verschwindet der Eintrag ohne Rückfrage. Der längere Weg über die Seite des Weins bleibt.
+- **Preis und Bewertung** (Wunsch vom 25.12.2026, abweichend von SPEC §1; `lib/market.ts`,
+  `app/api/market`, `market-card.tsx`): Gemini mit Google-Suche, nach einem Scan von selbst, sonst mit
+  «Preis suchen». Ohne Quelle zeigt die App nichts. **Nicht speichern und die Suchvorschläge immer mit
+  anzeigen:** Das verlangen Googles Bedingungen. Jede Suche zählt zum Tageslimit. Kein Abruf von Vivino.
+  Mit echtem Gemini noch nicht geprüft.
 - **Ein Formular für beides.** `components/wine/wine-form.tsx` kennt `target="wishlist"`: gleicher
   Foto-Schritt und Scan, aber ohne Bestand, ohne Wahl des Glases und ohne «Gekauft oder geschenkt».
   Sichtbar sind Etikett, Wein (Produzent, Name, Jahrgang), «Entdeckt» (wo, Preis, Shop-Link),

@@ -24,6 +24,8 @@ export type WishCard = {
   seen_on: string;
   price_seen: number | null;
   label_photo_path: string | null;
+  /** Abgehakt: gekauft, aber noch nicht im Keller. Leer = noch kaufen */
+  bought_at: string | null;
   created_at: string;
 };
 
@@ -88,10 +90,10 @@ export function wishKind(wish: Pick<WishCard, "color" | "sparkling" | "sweet">):
     .join(", ");
 }
 
-/** «3 Weine gemerkt», «1 Wein gemerkt»; mit Suche «2 von 5 Weinen». */
-export function wishHeadline(shown: number, total: number): string {
+/** «3 Weine noch kaufen», «1 Wein gekauft»; mit Suche oder Filter «2 von 5 Weinen». */
+export function wishHeadline(shown: number, total: number, bought: boolean): string {
   if (shown !== total) return `${shown} von ${total} ${total === 1 ? "Wein" : "Weinen"}`;
-  return `${total} ${total === 1 ? "Wein" : "Weine"} gemerkt`;
+  return `${total} ${total === 1 ? "Wein" : "Weine"} ${bought ? "gekauft" : "noch kaufen"}`;
 }
 
 /** Farbe als Wort für die Anzeige – oder der Hinweis, dass sie fehlt. */
