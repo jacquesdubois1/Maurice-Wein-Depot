@@ -503,11 +503,15 @@ im Vercel-Log unter `/api/scan` («KI-Aufruf abgelehnt …»).
 **Ablauf beim Erfassen** (`components/wine/scan-steps.tsx`, `use-label-scan.ts`, `wine-form.tsx`)
 
 - «Wein erfassen» beginnt mit drei Knöpfen: «Etikett fotografieren» (Hauptknopf, Kamera hinten),
-  «Aus der Galerie wählen», «Ohne Foto erfassen». Liegt ein Entwurf bereit, steht gleich das Formular da.
+  «Aus der Galerie wählen», «Ohne Foto suchen». Liegt ein Entwurf bereit, steht gleich das Formular da.
 - Foto gewählt → im Browser verkleinern (`lib/photo-client.ts`: lange Seite 1600 px, JPEG; dazu ein
   Bild mit 320 px für die Liste, `<uuid>-klein.jpg`; das Neuzeichnen entfernt auch die Aufnahmedaten
   wie den Standort) → hochladen → `POST /api/scan` mit dem Pfad → Formular. Scheitert das
   Verkleinern, geht das Original hoch (nur JPEG, PNG, WebP; höchstens 15 MB).
+- **Ohne Foto** (Wunsch vom 25.12.2026, `wine-search.tsx`): Wein eintippen → `POST /api/wine-search` → dieselbe
+  Antwortform und derselbe Weg ins Formular wie beim Foto (`findWines`, `readSearch`). Höchstens vier Treffer, alle mit
+  Wein-Info. Die KI antwortet aus ihrem Wissen, ohne Websuche; Preis und Bewertung kommen danach wie beim Scan. Ein
+  Jahrgang zählt nur, wenn er eingetippt wurde. «Selbst ausfüllen» führt zum leeren Formular und nimmt Name und Jahrgang mit.
 - Währenddessen stehen Foto, «Das Etikett wird gelesen …» und «Nicht warten und von Hand erfassen» da.
 - **Nichts wird automatisch gespeichert.** Gefüllte Felder tragen «bitte prüfen» (`aiFields`); wer
   ein Feld ändert, nimmt dessen Vermerk weg.
@@ -795,6 +799,7 @@ app/                     Seiten. (app)/ = alles nach dem Login mit Kopfzeile und
   (app)/einstellungen/   Einstellungen und ihre Server Actions (Lagerorte, Glas-Regeln, Abmelden)
   (app)/scan/            «Scan»: wählen, wofür das Foto ist
   api/scan/              Etikett lesen lassen (Route Handler, prüft die Sitzung selbst)
+  api/wine-search/       eingetippten Wein suchen lassen (prüft die Sitzung selbst)
   api/export/            CSV-Export von Keller und Merkliste (prüfen die Sitzung selbst)
   api/keepalive/         täglicher Aufruf von Vercel (prüft CRON_SECRET)
   manifest.ts            Web-App-Manifest; apple-icon.png, icon.svg: Icons

@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import { account, aiCalls, setAiCalls, storedPhotos, wipe } from "../local-supabase/local.mjs";
 import { BAROLO_LABEL, labelPhoto, wineListPhoto } from "./labels.mjs";
 import {
+  byHand,
   openScan,
   BASE,
   PASSWORD,
@@ -244,6 +245,8 @@ console.log("— Ohne Login —");
     data: { path: `${userId}/00000000-0000-4000-8000-000000000000.jpg` },
   });
   check("POST /api/scan ohne Login: 401", response.status() === 401, String(response.status()));
+  const search = await stranger.request.post(`${BASE}/api/wine-search`, { data: { query: "Barolo 2016" } });
+  check("POST /api/wine-search ohne Login: 401", search.status() === 401, String(search.status()));
   check("… und kein KI-Aufruf", (await ai.log()).length === 0 && aiCalls() === 0);
   await stranger.close();
 }
@@ -256,7 +259,7 @@ check(
   "Drei Wege: fotografieren, Galerie, ohne Foto",
   (await button("Etikett fotografieren").isVisible()) &&
     (await button("Aus der Galerie wählen").isVisible()) &&
-    (await button("Ohne Foto erfassen").isVisible()),
+    (await button("Ohne Foto suchen").isVisible()),
 );
 check(
   "«Etikett fotografieren» öffnet die Kamera auf der Rückseite (capture=environment, image/*)",
@@ -652,11 +655,86 @@ setAiCalls(userId, 5);
 expectFailures = false;
 
 // =======================================================================================
+console.log("— Ohne Foto: Wein eintippen, die KI füllt aus —");
+await ai.reset();
+await openStart();
+await button("Ohne Foto suchen").click();
+const wineQuery = field("Welcher Wein ist es?");
+await wineQuery.waitFor();
+await checkRules(page, "Suche ohne Foto");
+await shot("p4-15-suche");
+await button("Wein suchen").click();
+check("Leere Suche: Hinweis, kein KI-Aufruf", (await shows(words("Bitte tippe zuerst den Namen des Weins ein."))) && (await ai.log()).length === 0);
+
+await wineQuery.fill("Tignanelo 2019");
+await ai.mode({ delayMs: 1500 });
+await page.keyboard.press("Enter");
+check("Während der Suche steht da, was gesucht wird", await shows(words("«Tignanelo 2019» wird gesucht …")));
+await ai.mode({ delayMs: 0 });
+await button("Speichern").waitFor();
+{
+  const read = async (label) => field(label).inputValue();
+  const filled = [await read("Produzent"), await read("Name des Weins"), await read("Jahrgang"), await read("Region"), await read("Rebsorten")];
+  check("Ein Treffer: Das Formular ist ausgefüllt", filled.join("|") === "Marchesi Antinori|Tignanello|2019|Toskana|Sangiovese, Cabernet Sauvignon, Cabernet Franc", filled.join("|"));
+  check("… mit dem Hinweis, dass die Angaben von der KI stammen", await words("Die Angaben stammen von der KI. Bitte prüfe sie, bevor du speicherst.").isVisible());
+  check("… und «bitte prüfen» an den Feldern", (await page.getByText("bitte prüfen", { exact: true }).filter({ visible: true }).count()) >= 5);
+  const log = await ai.log();
+  const asked = log.find((entry) => entry.kind === "search");
+  check("Eine Suche mit dem eingetippten Text, ohne Bild", log.filter((entry) => entry.kind === "search").length === 1 && asked.text.includes("Tignanelo 2019") && asked.parts.join() === "text", JSON.stringify(asked?.text));
+  check("Preis und Bewertung werden danach von selbst gesucht", await eventually(async () => (await ai.calls("market")) === 1));
+  await shot("p4-16-suche-gefunden");
+}
+await button("Abbrechen").click();
+await answer(button("Ja, verwerfen"));
+
+await openStart();
+await button("Ohne Foto suchen").click();
+await wineQuery.fill("Tignanello");
+await button("Wein suchen").click();
+await button("Speichern").waitFor();
+check("Ohne eingetippten Jahrgang bleibt das Feld leer, auch wenn die KI einen nennt", (await field("Jahrgang").inputValue()) === "");
+await button("Abbrechen").click();
+await answer(button("Ja, verwerfen"));
+
+await openStart();
+await ai.mode({ search: "many" });
+await button("Ohne Foto suchen").click();
+await wineQuery.fill("Domaine du Lac");
+await button("Wein suchen").click();
+check("Mehrere Treffer: «Welchen Wein meinst du?»", (await shows(seen(page.getByRole("heading", { name: "Welchen Wein meinst du?" })))) && (await words("Mehrere Weine passen dazu").isVisible()));
+await answer(button("Keiner davon"));
+check("«Keiner davon»: zurück zur Suche, der Text ist noch da", (await shows(note("Dazu wurde kein Wein gefunden."))) && (await wineQuery.inputValue()) === "Domaine du Lac");
+await button("Wein suchen").click();
+await answer(seen(page.getByRole("button", { name: /^Dôle/ })));
+check("Gewählter Treffer steht im Formular", await eventually(async () => (await field("Name des Weins").inputValue()) === "Dôle"));
+await button("Abbrechen").click();
+await answer(button("Ja, verwerfen"));
+
+expectFailures = true;
+await openStart();
+await ai.mode({ search: "none" });
+await button("Ohne Foto suchen").click();
+await wineQuery.fill("Hauswein Nonna 2020");
+await button("Wein suchen").click();
+check("Nichts gefunden: Hinweis bei der Suche", await shows(note("Dazu wurde kein Wein gefunden.")));
+await ai.mode({ search: "error" });
+await button("Wein suchen").click();
+check("KI-Störung: verständliche Meldung, die Suche bleibt offen", await shows(note("Der Wein konnte gerade nicht gesucht werden.")));
+await checkRules(page, "Suche mit Meldung");
+await answer(button("Selbst ausfüllen"));
+check(
+  "«Selbst ausfüllen» nimmt Name und Jahrgang mit",
+  (await shows(field("Name des Weins"))) && (await field("Name des Weins").inputValue()) === "Hauswein Nonna" && (await field("Jahrgang").inputValue()) === "2020",
+);
+await button("Abbrechen").click();
+await answer(button("Ja, verwerfen"));
+expectFailures = false;
+
+// =======================================================================================
 console.log("— Glas von der KI (nicht auf Riedels Liste) —");
 await ai.reset();
 await openStart();
-await button("Ohne Foto erfassen").click();
-await button("Speichern").waitFor();
+await byHand(page);
 await field("Produzent").fill("Cave des Alpes");
 await field("Name des Weins").fill("Cornalin");
 await field("Jahrgang").fill("2021");
@@ -695,8 +773,7 @@ await save();
 
 // Derselbe Wein nochmals in anderem Jahrgang: gleiche Sorte, gleiches Glas, keine neue Frage.
 await openStart();
-await button("Ohne Foto erfassen").click();
-await button("Speichern").waitFor();
+await byHand(page);
 await field("Name des Weins").fill("Cornalin Vieilles Vignes");
 await choice("Rot").click();
 await field("Rebsorten").fill("Cornalin");
@@ -723,8 +800,7 @@ await save();
 expectFailures = true;
 await ai.mode({ glass: "error" });
 await openStart();
-await button("Ohne Foto erfassen").click();
-await button("Speichern").waitFor();
+await byHand(page);
 await field("Name des Weins").fill("Diolinoir");
 await choice("Rot").click();
 await field("Rebsorten").fill("Diolinoir");

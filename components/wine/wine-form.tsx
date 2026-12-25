@@ -48,7 +48,7 @@ import {
 } from "@/lib/glasses";
 import { canGoBackInApp } from "@/lib/leave";
 import { photoUrl } from "@/lib/photo-urls";
-import { applyScan, type ScannedWine } from "@/lib/scan";
+import { applyScan, typedWine, type ScannedWine } from "@/lib/scan";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useOnline } from "@/lib/use-online";
 import { useSettled } from "@/lib/use-settled";
@@ -94,6 +94,7 @@ import { RatingField } from "./rating";
 import { PhotoButton, ScanChoice, ScanProgress, ScanStart } from "./scan-steps";
 import { TasteProfile } from "./taste-profile";
 import { useLabelScan } from "./use-label-scan";
+import { SearchProgress, WineSearch } from "./wine-search";
 
 type LocationOption = { id: string; name: string };
 
@@ -255,7 +256,11 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
   const [done, setDone] = useState<"saved" | "cancelled" | null>(null);
   const [choosingGlass, setChoosingGlass] = useState(start.values.glass !== "");
   // Erfassen beginnt mit dem Foto (SPEC §6) – ausser es liegt schon ein Entwurf da.
-  const [step, setStep] = useState<"start" | "form">(editing || fromWish || start.draft ? "form" : "start");
+  const [step, setStep] = useState<"start" | "search" | "form">(
+    editing || fromWish || start.draft ? "form" : "start",
+  );
+  // Erfassen ohne Foto: was ins Suchfeld getippt wurde.
+  const [query, setQuery] = useState("");
   const [infoOpen, setInfoOpen] = useState(hasInfoValues(start.values));
   // Merkliste: Art, Herkunft und Wein-Info stehen hinter «Weitere Angaben» (kurzes Formular).
   const [moreOpen, setMoreOpen] = useState(false);
@@ -277,6 +282,7 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
     savedPath: savedPhoto,
     onPhoto: (path) => setValues((current) => ({ ...current, photoPath: path })),
     onWine: (wine: ScannedWine) => {
+      setStep("form");
       setValues((current) => applyScan(current, wine));
       setErrors({});
       setScanned((last) => (wine.name ? { wine, run: (last?.run ?? 0) + 1 } : null));
@@ -543,6 +549,7 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
     setDraftNote(null);
     setDuplicate(null);
     setInfoOpen(false);
+    setQuery("");
     setStep("start");
   }
 
@@ -560,6 +567,14 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
     setStep("form");
     setDuplicate(null);
     void scan.pick(file);
+  }
+
+  /** «Selbst ausfüllen»: Was schon ins Suchfeld getippt wurde, steht als Name da. */
+  function fillByHand() {
+    scan.clearNote();
+    const typed = typedWine(query);
+    if (typed.name) setValues((current) => (current.name ? current : { ...current, ...typed }));
+    setStep("form");
   }
 
   // --- Glas: live aus dem, was gerade im Formular steht (SPEC §7) ---
@@ -859,10 +874,29 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
     );
   }
   if (scan.state.phase === "choosing") {
-    return <ScanChoice wines={scan.state.wines} onChoose={scan.choose} />;
+    return <ScanChoice wines={scan.state.wines} from={scan.state.from} onChoose={scan.choose} />;
+  }
+  if (scan.state.phase === "searching") {
+    return <SearchProgress query={scan.state.query} onCancel={scan.skip} />;
   }
   if (step === "start") {
-    return <ScanStart online={online} wish={wish} onFile={handleFile} onManual={() => setStep("form")} />;
+    return <ScanStart online={online} onFile={handleFile} onSearch={() => setStep("search")} />;
+  }
+  if (step === "search") {
+    return (
+      <WineSearch
+        query={query}
+        note={scan.note}
+        online={online}
+        onQuery={setQuery}
+        onSearch={scan.search}
+        onManual={fillByHand}
+        onBack={() => {
+          scan.clearNote();
+          setStep("start");
+        }}
+      />
+    );
   }
 
   return (

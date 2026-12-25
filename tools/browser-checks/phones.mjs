@@ -8,6 +8,7 @@
 import { inflateSync } from "node:zlib";
 
 import {
+  byHand,
   openScan,
   BASE,
   EMAIL,
@@ -445,7 +446,11 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     await button("Etikett fotografieren").waitFor();
     await checkRules(page, `${title} · Wein erfassen: Foto-Schritt`);
     await snap("wein-erfassen-foto");
-    await button("Ohne Foto erfassen").tap();
+    await button("Ohne Foto suchen").tap();
+    await field("Welcher Wein ist es?").waitFor();
+    await checkRules(page, `${title} · Wein erfassen: Suche ohne Foto`);
+    await snap("wein-erfassen-suche");
+    await answer(button("Selbst ausfüllen"), "tap");
     await field("Name des Weins").waitFor();
     await checkRules(page, `${title} · Wein erfassen`);
     await seen(page.locator("label").filter({ hasText: /^Rot$/ })).tap();
@@ -713,9 +718,9 @@ for (const phone of PHONES) {
     if (phone === SHOT_PHONE) await shot(page, `samsung-s24-${turned ? "quer-" : ""}glas-finder-suche`);
 
     await page.goto(`${BASE}/merkliste/neu`);
-    await visibleButton("Ohne Foto merken").waitFor();
+    await visibleButton("Ohne Foto suchen").waitFor();
     await checkRules(page, `${title} · Wein merken: Foto`);
-    await visibleButton("Ohne Foto merken").tap();
+    await byHand(page, "tap");
     await visibleButton("Speichern").waitFor();
     await visibleButton("Weitere Angaben eintragen").tap();
     await seen(page.getByLabel("Region", { exact: true })).waitFor();

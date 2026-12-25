@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { account, setAiCalls, storedPhotos, wipe } from "../local-supabase/local.mjs";
 import { BAROLO_LABEL, labelPhoto } from "./labels.mjs";
 import {
+  byHand,
   openScan,
   BASE,
   PASSWORD,
@@ -163,21 +164,20 @@ await page.waitForURL(`${BASE}/glas-finder`);
 check("«Nur das Glas finden» führt zum Glas-Finder", await eventually(() => button("Wein eintippen").isVisible()));
 await openList();
 await openScan(page, "In den Keller");
-await button("Ohne Foto erfassen").waitFor();
+await button("Ohne Foto suchen").waitFor();
 check("Beim Erfassen steht im Kopf, wohin der Wein kommt", await words("Kommt in deinen Keller").isVisible());
 // Falsch gewählt: nochmals «Scan», anderes Ziel. «Zurück» führt danach zur Liste, nicht ins falsche Formular.
 await openScan(page, "Auf die Merkliste");
-await button("Ohne Foto merken").waitFor();
+await button("Ohne Foto suchen").waitFor();
 check("Beim Merken steht im Kopf, wohin der Wein kommt", await words("Kommt auf deine Merkliste").isVisible());
 await page.goBack();
 check("Nach dem Umwählen führt «Zurück» zur Merkliste", await eventually(async () => new URL(page.url()).pathname === "/merkliste"), page.url());
 await openScan(page, "Auf die Merkliste");
-await button("Ohne Foto merken").waitFor();
+await button("Ohne Foto suchen").waitFor();
 check("«Wein merken» beginnt mit dem Foto", await button("Etikett fotografieren").isVisible());
 await checkRules(page, "Foto-Schritt der Merkliste");
 await shot("p5-02-merken-foto");
-await button("Ohne Foto merken").click();
-await button("Speichern").waitFor();
+await byHand(page);
 check("Hinweis: nur der Name muss sein", await words("Nur der Name muss sein. Alles andere kannst du später ergänzen.").isVisible());
 check("Kurzes Formular: kein Bestand", (await cardTitle("Bestand").count()) === 0);
 check("Kurzes Formular: keine Wahl des Glases", (await cardTitle("Glas").count()) === 0);
@@ -276,7 +276,7 @@ await shot("p5-07-gemerkt-kauf-links");
 console.log("Wein mit Farbe, der nicht auf Riedels Liste steht");
 await openList();
 await openScan(page, "Auf die Merkliste");
-await button("Ohne Foto merken").click();
+await byHand(page);
 await field("Name des Weins").fill("Humagne Rouge");
 await button("Weitere Angaben eintragen").click();
 await choice("Rot").click();
@@ -518,7 +518,7 @@ await page.goto(`${BASE}/merkliste/${hauswein.id}`);
 check("Entfernter Eintrag: Hinweis statt Fehlerseite", await shows(seen(page.getByRole("heading", { name: "Diesen Wein gibt es auf der Merkliste nicht mehr" }))));
 await checkRules(page, "Gemerkter Wein, den es nicht mehr gibt");
 await page.goto(`${BASE}/wein/neu?merkliste=${hauswein.id}`);
-await button("Ohne Foto erfassen").waitFor();
+await button("Ohne Foto suchen").waitFor();
 check("«In den Keller» mit entferntem Eintrag: das gewöhnliche leere Formular", true);
 
 console.log("Schmales Handy (320 px)");

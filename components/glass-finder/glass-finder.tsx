@@ -130,7 +130,7 @@ export function GlassFinder({ rules, children }: { rules: GlassRule[]; children:
     return <ScanProgress phase={phase} preview={scan.state.preview} scanning skipLabel="Abbrechen" onSkip={remove} />;
   }
   if (phase === "choosing") {
-    return <ScanChoice wines={scan.state.wines} onChoose={(wine) => (wine ? scan.choose(wine) : remove())} />;
+    return <ScanChoice wines={scan.state.wines} from={scan.state.from} onChoose={(wine) => (wine ? scan.choose(wine) : remove())} />;
   }
 
   switch (view.kind) {

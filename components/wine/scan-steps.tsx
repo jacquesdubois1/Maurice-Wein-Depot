@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useRef, type ReactNode } from "react";
 
-import { CameraIcon, PictureIcon, SpinnerIcon } from "@/components/icons";
+import { CameraIcon, PictureIcon, SearchIcon, SpinnerIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { scannedTitle, type ScannedWine } from "@/lib/scan";
@@ -64,18 +64,16 @@ export function PhotoButton({
   );
 }
 
-/** Erster Schritt beim Erfassen: Etikett fotografieren, Foto wählen oder ohne Foto weiter. */
+/** Erster Schritt beim Erfassen: Etikett fotografieren, Foto wählen oder den Wein eintippen. */
 export function ScanStart({
   online,
-  wish = false,
   onFile,
-  onManual,
+  onSearch,
 }: {
   online: boolean;
-  /** Für die Merkliste: «merken» statt «erfassen» */
-  wish?: boolean;
   onFile: (file: File) => void;
-  onManual: () => void;
+  /** Ohne Foto: den Wein eintippen und suchen */
+  onSearch: () => void;
 }) {
   return (
     <div className="space-y-5">
@@ -85,7 +83,7 @@ export function ScanStart({
       {!online ? (
         <Notice>
           Dein Handy hat gerade keine Verbindung. Ohne Netz kann die App kein Etikett lesen. Du
-          kannst den Wein von Hand {wish ? "eintragen" : "erfassen"}.
+          kannst die Angaben selbst ausfüllen.
         </Notice>
       ) : null}
       <div className="space-y-3">
@@ -97,8 +95,9 @@ export function ScanStart({
           <PictureIcon className="size-6" />
           Aus der Galerie wählen
         </PhotoButton>
-        <Button variant="secondary" className="w-full" onClick={onManual}>
-          {wish ? "Ohne Foto merken" : "Ohne Foto erfassen"}
+        <Button variant="secondary" className="w-full" onClick={onSearch}>
+          <SearchIcon className="size-6" />
+          Ohne Foto suchen
         </Button>
       </div>
     </div>
@@ -152,12 +151,14 @@ export function ScanProgress({
   );
 }
 
-/** Mehrere Weine im Bild (Foto einer Weinkarte): «Welchen Wein meinst du?» */
+/** Mehrere Weine im Bild (Foto einer Weinkarte) oder zur Suche: «Welchen Wein meinst du?» */
 export function ScanChoice({
   wines,
+  from,
   onChoose,
 }: {
   wines: ScannedWine[];
+  from: "photo" | "search";
   onChoose: (wine: ScannedWine | null) => void;
 }) {
   const settled = useSettled();
@@ -165,7 +166,9 @@ export function ScanChoice({
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-medium">Welchen Wein meinst du?</h2>
-        <p className="mt-1 text-ink-muted">Auf dem Foto stehen mehrere Weine</p>
+        <p className="mt-1 text-ink-muted">
+          {from === "search" ? "Mehrere Weine passen dazu" : "Auf dem Foto stehen mehrere Weine"}
+        </p>
       </div>
       <ul className="space-y-3">
         {wines.map((wine, index) => {

@@ -228,16 +228,19 @@ export async function openScan(page, goal, how = "click", options) {
 
 /**
  * «Wein erfassen» beginnt seit Phase 4 mit dem Foto. Für alles, was nur das Formular
- * braucht: «Ohne Foto erfassen» und warten, bis das Formular dasteht. Liegt ein Entwurf
+ * braucht: «Ohne Foto suchen», «Selbst ausfüllen» und warten, bis das Formular dasteht. Liegt ein Entwurf
  * bereit, steht das Formular schon da.
  */
-export async function byHand(page) {
+export async function byHand(page, how = "click", options) {
   // Verlassene Seiten bleiben unsichtbar im Dokument: nur nehmen, was zu sehen ist.
-  const manual = page.getByRole("button", { name: "Ohne Foto erfassen", exact: true }).filter({ visible: true });
+  const manual = page.getByRole("button", { name: "Ohne Foto suchen", exact: true }).filter({ visible: true });
   const save = page.getByRole("button", { name: "Speichern", exact: true }).filter({ visible: true });
-  await manual.or(save).first().waitFor();
-  if (await manual.isVisible()) await manual.click();
-  await save.waitFor();
+  await manual.or(save).first().waitFor(options);
+  if (await manual.isVisible()) {
+    await manual[how](options);
+    await answer(page.getByRole("button", { name: "Selbst ausfüllen", exact: true }).filter({ visible: true }), how);
+  }
+  await save.waitFor(options);
 }
 
 /**

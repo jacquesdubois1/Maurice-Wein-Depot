@@ -172,7 +172,8 @@ Auf dem Handy durchklicken, am besten mit der installierten App und zwei echten 
 - [ ] Anzahl Flaschen bei Uetikon und Bern eintragen, «Speichern»: Der Wein steht mit Foto im Keller
 - [ ] Beim Wein steht die Wein-Info (Beschreibung, Temperatur, Gerichte)
 - [ ] Dieselbe Flasche nochmals fotografieren: Die App merkt, dass es den Wein schon gibt
-- [ ] Einen Wein ganz von Hand erfassen, ohne Foto
+- [ ] «Ohne Foto suchen», einen Namen eintippen: Die Angaben sind ausgefüllt
+- [ ] «Ohne Foto suchen» → «Selbst ausfüllen»: Der Wein lässt sich ganz von Hand erfassen
 
 **Keller**
 - [ ] «−» nimmt eine Flasche weg, «Rückgängig» bringt sie zurück

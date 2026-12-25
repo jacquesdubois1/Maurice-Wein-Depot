@@ -8,14 +8,16 @@ import {
   SCAN_INSTRUCTIONS,
   SCAN_SCHEMA,
   SCAN_TEXT,
+  SEARCH_INSTRUCTIONS,
   describeWine,
   glassQuestion,
+  searchQuestion,
   type InfoFacts,
   type WineFacts,
 } from "@/lib/ai-prompts";
 import { readGlassAnswer, type GlassAnswer } from "@/lib/glass-ai";
 import { MARKET_INSTRUCTIONS, marketQuestion, readMarket, type Market, type MarketFacts, type WebAnswer } from "@/lib/market";
-import { readInfo, readScan, type AiFailure, type ScannedInfo, type ScannedWine } from "@/lib/scan";
+import { readInfo, readScan, readSearch, type AiFailure, type ScannedInfo, type ScannedWine } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 import { askModel, isModelConfigured, nextAttempt, type Attempt, type ModelImage, type ModelRequest } from "@/lib/vision";
 
@@ -103,6 +105,23 @@ export async function scanLabel(
   });
   if (!result.ok) return result;
   return { ok: true, value: readScan(result.value, { currentYear: options.currentYear }) };
+}
+
+/** Sucht zu einem eingetippten Namen den Wein und füllt seine Angaben (Erfassen ohne Foto). */
+export async function findWines(
+  query: string,
+  options: { currentYear: number; signal?: AbortSignal },
+): Promise<AiResult<ScannedWine[]>> {
+  const result = await ask({
+    instructions: SEARCH_INSTRUCTIONS,
+    text: searchQuestion(query),
+    schema: SCAN_SCHEMA,
+    timeoutMs: SCAN_TIMEOUT_MS,
+    maxOutputTokens: 6000,
+    signal: options.signal,
+  });
+  if (!result.ok) return result;
+  return { ok: true, value: readSearch(result.value, { query, currentYear: options.currentYear }) };
 }
 
 /** Schreibt die Wein-Info zu einem Wein ohne Bild (SPEC §6: «Wein-Info ergänzen»). */

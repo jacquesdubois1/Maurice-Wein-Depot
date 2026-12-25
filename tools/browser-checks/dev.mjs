@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  byHand,
   openScan,
   EMAIL,
   PASSWORD,
@@ -102,7 +103,7 @@ try {
   await openScan(page, "In den Keller");
   await page.getByRole("heading", { level: 1, name: "Wein erfassen" }).waitFor(patient);
   // Seit Phase 4 beginnt «Wein erfassen» mit dem Foto.
-  await seen(page.getByRole("button", { name: "Ohne Foto erfassen", exact: true })).click(patient);
+  await byHand(page, "click", patient);
   await seen(page.getByLabel("Name des Weins", { exact: true })).fill("Nur zum Prüfen");
   await seen(page.locator("label").filter({ hasText: /^Rot$/ })).click();
   await page.getByText("Nicht auf Riedels Liste. Beim Speichern sucht die App das ähnlichste Glas.").first().waitFor(patient);

@@ -2,14 +2,18 @@ import { describe, expect, it } from "vitest";
 import {
   AI_FAILURES,
   INFO_MESSAGES,
+  MAX_FOUND_WINES,
   MAX_SCANNED_WINES,
   FINDER_SCAN_MESSAGES,
   SCAN_MESSAGES,
+  SEARCH_MESSAGES,
   applyScan,
   readInfo,
   readScan,
   readScanResponse,
+  readSearch,
   scannedTitle,
+  typedWine,
   type ScannedWine,
 } from "@/lib/scan";
 import { emptyWineForm, parseWineForm } from "@/lib/wine-form";
@@ -155,6 +159,44 @@ describe("Antwort der KI lesen", () => {
     expect(wine.grapes).toEqual(["Merlot", "Cabernet Franc"]);
     const [blend] = readScan({ wines: [{ name: "Wein", grapes: Array.from({ length: 15 }, (_, i) => `Sorte ${i}`) }] }, NOW);
     expect(blend.grapes).toHaveLength(12);
+  });
+});
+
+describe("Suche ohne Foto", () => {
+  const search = (query: string, ...wines: unknown[]) => readSearch({ wines }, { ...NOW, query });
+
+  it("übernimmt den Jahrgang nur, wenn er eingetippt wurde", () => {
+    expect(search("Conterno Barolo 2016", BAROLO)[0]).toMatchObject({ vintage: 2016, info: { drinkUntil: 2046 } });
+    expect(search("Conterno Barolo 16", BAROLO)[0].vintage).toBe(2016);
+    for (const query of ["Conterno Barolo", "Conterno Barolo 2018", "Barolo 20160"]) {
+      expect(search(query, BAROLO)[0]).toMatchObject({ vintage: null, info: { drinkFrom: null, drinkUntil: null } });
+    }
+  });
+
+  it("behält bei mehreren Treffern die Wein-Info und zeigt höchstens vier", () => {
+    const found = search("Barolo", ...Array.from({ length: 6 }, () => BAROLO));
+    expect(found).toHaveLength(MAX_FOUND_WINES);
+    expect(found.every((wine) => wine.info !== null)).toBe(true);
+  });
+
+  it("kommt mit Unsinn zurecht", () => {
+    expect(readSearch(null, { ...NOW, query: "x" })).toEqual([]);
+    expect(search("x", null, "Wein", {})).toEqual([]);
+  });
+
+  it("nimmt Eingetipptes ins leere Formular mit", () => {
+    expect(typedWine("  Tignanello   2019 ")).toEqual({ name: "Tignanello", vintage: "2019" });
+    expect(typedWine("Tignanello, 2019")).toEqual({ name: "Tignanello", vintage: "2019" });
+    expect(typedWine("Bin 389")).toEqual({ name: "Bin 389", vintage: "" });
+    expect(typedWine("2019")).toEqual({ name: "2019", vintage: "" });
+    expect(typedWine("")).toEqual({ name: "", vintage: "" });
+  });
+
+  it("hat zu jedem Grund eine Meldung ohne Foto", () => {
+    for (const reason of [...AI_FAILURES, "nothing", "upload"] as const) {
+      expect(SEARCH_MESSAGES[reason]).toMatch(/selbst aus/);
+      expect(SEARCH_MESSAGES[reason]).not.toMatch(/Foto|ß|!/);
+    }
   });
 });
 

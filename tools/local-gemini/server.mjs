@@ -11,7 +11,7 @@
 //
 // Steuerung für die Prüfläufe (nur von diesem Rechner erreichbar):
 //   POST /__mode   { "scan": "ok" | "many" | "none" | "error" | "quota" | "garbage" | "cut" | "hang",
-//                    "info": "ok" | "none" | "error" | "hang", "glass": "ok" | "error" | "hang",
+//                    "search": wie scan, "info": "ok" | "none" | "error" | "hang", "glass": "ok" | "error" | "hang",
 //                    "delayMs": 0, "answers": { "scan": {…}, "info": {…}, "glass": {…} } }
 //   POST /__reset  alles zurück auf «ok», Protokoll leeren
 //   GET  /__log    die Aufrufe seit dem letzten Zurücksetzen (ohne Bilddaten)
@@ -83,6 +83,23 @@ const DEFAULTS = {
       wine({ producer: "Cave des Alpes", name: "Cornalin", vintage: 2021, country: "Schweiz", region: "Wallis", grapes: ["Cornalin"], color: "rot" }),
     ],
   },
+  search: {
+    wines: [
+      wine({
+        producer: "Marchesi Antinori",
+        name: "Tignanello",
+        vintage: 2019,
+        country: "Italien",
+        region: "Toskana",
+        grapes: ["Sangiovese", "Cabernet Sauvignon", "Cabernet Franc"],
+        color: "rot",
+        sparkling: false,
+        sweet: false,
+        oaked: true,
+        info: INFO,
+      }),
+    ],
+  },
   info: INFO,
   glass: {
     glass: "syrah_shiraz",
@@ -94,7 +111,7 @@ const DEFAULTS = {
 let state;
 let log;
 function reset() {
-  state = { scan: "ok", info: "ok", glass: "ok", delayMs: 0, answers: {} };
+  state = { scan: "ok", search: "ok", info: "ok", glass: "ok", delayMs: 0, answers: {} };
   log = [];
 }
 reset();
@@ -118,11 +135,12 @@ function readBody(req) {
   });
 }
 
-/** Welche der drei Fragen der App ist das? Erkennbar an der verlangten Form der Antwort. */
+/** Welche der Fragen der App ist das? Erkennbar an der verlangten Form der Antwort. */
 function kindOf(body) {
   if (body?.tools?.some((tool) => tool?.type === "google_search")) return "market";
   const properties = body?.response_format?.schema?.properties ?? {};
-  if ("wines" in properties) return "scan";
+  // Dieselbe Form wie beim Etikett, aber ohne Bild: die Suche nach einem eingetippten Wein.
+  if ("wines" in properties) return Array.isArray(body.input) ? "scan" : "search";
   if ("glass" in properties) return "glass";
   if ("description" in properties) return "info";
   return "unknown";
@@ -200,8 +218,8 @@ http
     }
 
     let answer = state.answers[kind] ?? DEFAULTS[kind] ?? {};
-    if (kind === "scan" && mode === "many") answer = DEFAULTS.many;
-    if (kind === "scan" && mode === "none") answer = { wines: [] };
+    if ((kind === "scan" || kind === "search") && mode === "many") answer = DEFAULTS.many;
+    if ((kind === "scan" || kind === "search") && mode === "none") answer = { wines: [] };
     if (kind === "info" && mode === "none") answer = EMPTY_INFO;
 
     const text = JSON.stringify(answer);

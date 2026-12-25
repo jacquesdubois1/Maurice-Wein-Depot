@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { discardPhoto, preparePhotoUpload, type PhotoUpload } from "@/app/(app)/wein/actions";
 import { preparePhoto, uploadPhoto } from "@/lib/photo-client";
 import { rememberPreview } from "@/lib/photo-urls";
-import { SCAN_MESSAGES, readScanResponse, type ScanResponse, type ScannedWine } from "@/lib/scan";
+import { SCAN_MESSAGES, SEARCH_MESSAGES, readScanResponse, type ScanResponse, type ScannedWine } from "@/lib/scan";
 
 /** Wo der Ablauf «Foto → Scan» gerade steht (SPEC §6). */
 export type ScanState =
@@ -15,8 +15,12 @@ export type ScanState =
   | { phase: "uploading"; preview: string }
   /** Die KI liest das Etikett */
   | { phase: "reading"; preview: string }
-  /** Mehrere Weine im Bild: «Welchen Wein meinst du?» */
-  | { phase: "choosing"; wines: ScannedWine[] };
+  /** Die KI sucht einen eingetippten Wein */
+  | { phase: "searching"; query: string }
+  /** Mehrere Weine im Bild oder zur Suche: «Welchen Wein meinst du?» */
+  | { phase: "choosing"; wines: ScannedWine[]; from: "photo" | "search" };
+
+type Task = { kind: "photo"; path: string; preview: string } | { kind: "search"; query: string };
 
 /** Was nach einem Versuch über dem Formular steht. */
 export type ScanNote = {
@@ -32,6 +36,11 @@ const SCAN_TIMEOUT_MS = 30_000;
 const READ_NOTE: ScanNote = {
   tone: "info",
   text: "Die Angaben stammen vom Etikett. Bitte prüfe sie, bevor du speicherst.",
+};
+
+const FOUND_NOTE: ScanNote = {
+  tone: "info",
+  text: "Die Angaben stammen von der KI. Bitte prüfe sie, bevor du speicherst.",
 };
 
 /**
@@ -74,54 +83,65 @@ export function useLabelScan(options: {
     return { ...started, stale: () => run.current?.id !== started.id };
   }, []);
 
-  const read = useCallback(
-    async (path: string, preview: string, current: ReturnType<typeof begin>) => {
-      setState({ phase: "reading", preview });
+  /** Die KI fragen: das Foto lesen oder einen eingetippten Wein suchen. */
+  const request = useCallback(async (task: Task, current: ReturnType<typeof begin>) => {
+    const search = task.kind === "search";
+    setState(search ? { phase: "searching", query: task.query } : { phase: "reading", preview: task.preview });
+    const messages = search ? SEARCH_MESSAGES : (latest.current.messages ?? SCAN_MESSAGES);
 
-      let timedOut = false;
-      const timer = window.setTimeout(() => {
-        timedOut = true;
-        current.abort.abort();
-      }, SCAN_TIMEOUT_MS);
+    let timedOut = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      current.abort.abort();
+    }, SCAN_TIMEOUT_MS);
 
-      let response: ScanResponse;
-      try {
-        const answer = await fetch("/api/scan", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ path }),
-          signal: current.abort.signal,
-        });
-        response = readScanResponse(await answer.json(), { currentYear: new Date().getFullYear() });
-      } catch {
-        // Abgebrochen mit «Nicht warten»: Es geht ohne Meldung von Hand weiter.
-        if (current.abort.signal.aborted && !timedOut) return;
-        response = { ok: false, reason: timedOut ? "timeout" : "unreachable" };
-      } finally {
-        window.clearTimeout(timer);
-      }
-      if (current.stale()) return;
+    let response: ScanResponse;
+    try {
+      const answer = await fetch(search ? "/api/wine-search" : "/api/scan", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(search ? { query: task.query } : { path: task.path }),
+        signal: current.abort.signal,
+      });
+      response = readScanResponse(await answer.json(), { currentYear: new Date().getFullYear() });
+    } catch {
+      // Abgebrochen mit «Nicht warten»: Es geht ohne Meldung von Hand weiter.
+      if (current.abort.signal.aborted && !timedOut) return;
+      response = { ok: false, reason: timedOut ? "timeout" : "unreachable" };
+    } finally {
+      window.clearTimeout(timer);
+    }
+    if (current.stale()) return;
 
-      if (!response.ok) {
-        const again = response.reason === "timeout" || response.reason === "unreachable" || response.reason === "failed";
-        setState({ phase: "idle" });
-        setNote({ tone: "error", text: (latest.current.messages ?? SCAN_MESSAGES)[response.reason], retry: again ? "scan" : undefined });
-        return;
-      }
-      if (response.wines.length === 0) {
-        setState({ phase: "idle" });
-        setNote({ tone: "info", text: (latest.current.messages ?? SCAN_MESSAGES).nothing });
-        return;
-      }
-      if (response.wines.length === 1) {
-        latest.current.onWine(response.wines[0]);
-        setState({ phase: "idle" });
-        setNote(READ_NOTE);
-        return;
-      }
-      setState({ phase: "choosing", wines: response.wines });
+    if (!response.ok) {
+      // Die Suche lässt sich mit ihrem eigenen Knopf wiederholen.
+      const again =
+        !search && (response.reason === "timeout" || response.reason === "unreachable" || response.reason === "failed");
+      setState({ phase: "idle" });
+      setNote({ tone: "error", text: messages[response.reason], retry: again ? "scan" : undefined });
+      return;
+    }
+    if (response.wines.length === 0) {
+      setState({ phase: "idle" });
+      setNote({ tone: "info", text: messages.nothing });
+      return;
+    }
+    if (response.wines.length === 1) {
+      latest.current.onWine(response.wines[0]);
+      setState({ phase: "idle" });
+      setNote(search ? FOUND_NOTE : READ_NOTE);
+      return;
+    }
+    setState({ phase: "choosing", wines: response.wines, from: search ? "search" : "photo" });
+  }, []);
+
+  /** Einen eingetippten Wein suchen (Erfassen ohne Foto). */
+  const search = useCallback(
+    (query: string) => {
+      setNote(null);
+      void request({ kind: "search", query }, begin());
     },
-    [],
+    [begin, request],
   );
 
   /** Ein Foto wurde aufgenommen oder gewählt. */
@@ -177,10 +197,10 @@ export function useLabelScan(options: {
       onPhoto(path);
       if (before && before !== savedPath && before !== path) void discardPhoto(before).catch(() => {});
 
-      if (scan) await read(path, preview, current);
+      if (scan) await request({ kind: "photo", path, preview }, current);
       else setState({ phase: "idle" });
     },
-    [begin, read],
+    [begin, request],
   );
 
   /** «Nicht warten» bzw. «Abbrechen»: zurück zum Formular. Ein fertig hochgeladenes Foto bleibt. */
@@ -191,11 +211,16 @@ export function useLabelScan(options: {
   }, []);
 
   /** Antwort auf «Welchen Wein meinst du?». `null`: keiner davon. */
-  const choose = useCallback((wine: ScannedWine | null) => {
-    if (wine) latest.current.onWine(wine);
-    setState({ phase: "idle" });
-    setNote(wine ? READ_NOTE : null);
-  }, []);
+  const from = state.phase === "choosing" ? state.from : "photo";
+  const choose = useCallback(
+    (wine: ScannedWine | null) => {
+      if (wine) latest.current.onWine(wine);
+      setState({ phase: "idle" });
+      if (from === "search") setNote(wine ? FOUND_NOTE : { tone: "info", text: SEARCH_MESSAGES.nothing });
+      else setNote(wine ? READ_NOTE : null);
+    },
+    [from],
+  );
 
   /** Den gescheiterten Schritt wiederholen. */
   const retry = useCallback(() => {
@@ -205,9 +230,9 @@ export function useLabelScan(options: {
       const path = latest.current.photoPath;
       const preview = previewOf.current?.path === path ? previewOf.current.url : "";
       setNote(null);
-      void read(path, preview, begin());
+      void request({ kind: "photo", path, preview }, begin());
     }
-  }, [begin, note, pick, read]);
+  }, [begin, note, pick, request]);
 
   /** Das Foto aus dem Formular nehmen. */
   const remove = useCallback(() => {
@@ -223,5 +248,5 @@ export function useLabelScan(options: {
 
   const clearNote = useCallback(() => setNote(null), []);
 
-  return { state, note, pick, skip, choose, retry, remove, clearNote };
+  return { state, note, pick, search, skip, choose, retry, remove, clearNote };
 }

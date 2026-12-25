@@ -45,6 +45,13 @@ export type ScannedWine = {
 /** Mehr Weine zeigt die Auswahl «Welchen Wein meinst du?» nicht. */
 export const MAX_SCANNED_WINES = 20;
 
+/** So viele Vorschläge zeigt die Suche ohne Foto höchstens. */
+export const MAX_FOUND_WINES = 4;
+
+/** Länge dessen, was sich bei der Suche ohne Foto eintippen lässt. */
+export const MIN_QUERY_LENGTH = 2;
+export const MAX_QUERY_LENGTH = 120;
+
 /** So viele Gerichte nennt die Wein-Info höchstens (SPEC §6: 3–5 Stichworte). */
 const MAX_SCANNED_FOOD = 5;
 
@@ -174,6 +181,34 @@ export function readScan(raw: unknown, options: { currentYear: number }): Scanne
   });
 }
 
+/** Steht dieser Jahrgang im eingetippten Text, ganz («2019») oder kurz («19»)? */
+function typedYear(query: string, vintage: unknown): boolean {
+  const full = String(vintage);
+  return /^\d{4}$/.test(full) && new RegExp(`(?<!\\d)(?:${full}|${full.slice(2)})(?!\\d)`).test(query);
+}
+
+/**
+ * Antwort auf die Suche ohne Foto. Einen Jahrgang gibt es nur, wenn er eingetippt wurde: Einen
+ * geratenen würde man leicht übersehen, und an ihm hängen Trinkfenster und Duplikat-Prüfung.
+ */
+export function readSearch(raw: unknown, options: { query: string; currentYear: number }): ScannedWine[] {
+  const input = record(raw);
+  const entries = Array.isArray(input.wines) ? input.wines.slice(0, MAX_FOUND_WINES) : [];
+  return entries.flatMap((entry) => {
+    const found = record(entry);
+    const vintage = typedYear(options.query, found.vintage) ? found.vintage : null;
+    const wine = readWine({ ...found, vintage }, options.currentYear, true);
+    return wine ? [wine] : [];
+  });
+}
+
+/** «Selbst ausfüllen» nach dem Eintippen: Name und Jahrgang am Schluss kommen ins Formular mit. */
+export function typedWine(query: string): { name: string; vintage: string } {
+  const cleaned = query.replace(/\s+/g, " ").trim();
+  const match = /^(.+?),? ((?:19|20)\d{2})$/.exec(cleaned);
+  return { name: (match ? match[1] : cleaned).slice(0, LIMITS.name).trim(), vintage: match ? match[2] : "" };
+}
+
 // --- Ins Formular übernehmen -------------------------------------------------
 
 /** Kurzer Name eines erkannten Weins für die Auswahl «Welchen Wein meinst du?». */
@@ -283,6 +318,18 @@ export const SCAN_MESSAGES: Record<AiFailure | "nothing" | "upload", string> = {
     "Das Foto konnte nicht hochgeladen werden. Du kannst es nochmals versuchen oder die Angaben von Hand ausfüllen und das Foto später hinzufügen.",
 };
 
+/** Dasselbe für die Suche ohne Foto. Der andere Weg ist «Selbst ausfüllen». */
+export const SEARCH_MESSAGES: typeof SCAN_MESSAGES = {
+  limit: "Für heute sind die KI-Abfragen aufgebraucht. Morgen sucht die App wieder. Bis dahin kannst du die Angaben selbst ausfüllen.",
+  timeout: "Die Suche hat zu lange gedauert. Versuche es nochmals oder fülle die Angaben selbst aus.",
+  unreachable: "Der Wein konnte nicht gesucht werden, weil die Verbindung fehlt. Du kannst die Angaben selbst ausfüllen.",
+  failed: "Der Wein konnte gerade nicht gesucht werden. Versuche es nochmals oder fülle die Angaben selbst aus.",
+  config: "Die Suche ist noch nicht eingerichtet. Du kannst die Angaben selbst ausfüllen.",
+  photo: "Der Wein konnte gerade nicht gesucht werden. Versuche es nochmals oder fülle die Angaben selbst aus.",
+  upload: "Der Wein konnte gerade nicht gesucht werden. Versuche es nochmals oder fülle die Angaben selbst aus.",
+  nothing: "Dazu wurde kein Wein gefunden. Schreibe den Produzenten oder die Region dazu, oder fülle die Angaben selbst aus.",
+};
+
 /** Dasselbe für den Glas-Finder: Dort wird nichts gespeichert, der andere Weg ist das Eintippen. */
 export const FINDER_SCAN_MESSAGES: typeof SCAN_MESSAGES = {
   limit: "Für heute sind die KI-Abfragen aufgebraucht. Morgen liest die App wieder Etiketten. Bis dahin kannst du den Wein eintippen.",
@@ -309,7 +356,7 @@ export const INFO_MESSAGES: Record<AiFailure | "nothing", string> = {
     "Zu diesem Wein weiss die KI zu wenig für eine ehrliche Einschätzung. Du kannst die Wein-Info von Hand eintragen.",
 };
 
-/** Antwort von `POST /api/scan`. */
+/** Antwort von `POST /api/scan` und `POST /api/wine-search`. */
 export type ScanResponse = { ok: true; wines: ScannedWine[] } | { ok: false; reason: AiFailure };
 
 /** Liest die Antwort von `/api/scan` – auch ihr wird nichts geglaubt. */

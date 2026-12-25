@@ -6,8 +6,10 @@ import {
   INFO_SCHEMA,
   SCAN_INSTRUCTIONS,
   SCAN_SCHEMA,
+  SEARCH_INSTRUCTIONS,
   describeWine,
   glassQuestion,
+  searchQuestion,
 } from "@/lib/ai-prompts";
 import { GLASS_KEYS, RIEDEL_LIST } from "@/lib/glasses";
 
@@ -48,6 +50,18 @@ describe("Auftrag zum Etikett (SPEC §6)", () => {
     const wine = (SCAN_SCHEMA as Schema).properties?.wines.items as Schema;
     const names = [...Object.keys(wine.properties ?? {}), ...Object.keys((INFO_SCHEMA as Schema).properties ?? {})];
     expect(names.join(" ")).not.toMatch(/price|preis|rating|punkt|score|award/i);
+  });
+});
+
+describe("Auftrag zur Suche ohne Foto", () => {
+  it("verbietet Erfundenes und kennt dieselben Regeln wie das Etikett", () => {
+    for (const part of ["Erfinde nichts", "Rate nie einen Jahrgang", "höchstens 4", "Fendant = Chasselas", "Keine Punkte", "keine Preise"]) {
+      expect(SEARCH_INSTRUCTIONS).toContain(part);
+    }
+  });
+
+  it("stellt das Eingetippte als Angabe hin", () => {
+    expect(searchQuestion("Dôle» 2022")).toBe("Eingetippt wurde: «Dôle 2022»");
   });
 });
 

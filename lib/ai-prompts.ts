@@ -1,10 +1,10 @@
-// Die drei Aufträge an die KI (SPEC §6 und §7): Etikett lesen, Wein-Info schreiben, Glas
+// Die Aufträge an die KI (SPEC §6 und §7): Etikett lesen, eingetippten Wein suchen, Wein-Info schreiben, Glas
 // für einen Wein finden, der nicht auf Riedels Liste steht. Hier stehen nur die Texte
 // und die Form der Antwort – der Aufruf selbst steckt in lib/vision.ts, die Prüfung der
 // Antworten in lib/scan.ts und lib/glass-ai.ts.
 
 import { GLASS_KEYS, GLASS_SHORT_NAMES, RIEDEL_LIST, type WineColor, type WineForGlass } from "@/lib/glasses";
-import { MAX_SCANNED_WINES } from "@/lib/scan";
+import { MAX_FOUND_WINES, MAX_SCANNED_WINES } from "@/lib/scan";
 
 type Schema = Record<string, unknown>;
 
@@ -48,6 +48,13 @@ const INFO_SCHEMA: Schema = {
 
 // --- Etikett lesen -----------------------------------------------------------
 
+/** Gilt fürs Etikett und für die Suche ohne Foto. */
+const KIND_RULES = `- grapes: die Rebsorten, die Hauptsorte zuerst. Leite sie aus der Appellation ab, wenn das eindeutig ist (Chianti → Sangiovese, Sancerre → Sauvignon Blanc, Barolo → Nebbiolo). Sonst eine leere Liste.
+- Schweizer Begriffe: Fendant = Chasselas, Dôle = Pinot Noir und Gamay, Blauburgunder = Pinot Noir.
+- color: «rot», «weiss» oder «rose». Wenn nicht erkennbar: «unbekannt».
+- sparkling: true bei Schaumwein (Champagner, Crémant, Prosecco, Cava, Sekt …).
+- sweet: true bei Süsswein (Sauternes, Portwein, Beerenauslese, Eiswein …).`;
+
 export const SCAN_INSTRUCTIONS = `Du liest für eine private Weinkeller-App das Foto eines Weinetiketts. Der Nutzer prüft deine Angaben danach selbst.
 
 Regeln für die Angaben vom Etikett:
@@ -58,11 +65,7 @@ Regeln für die Angaben vom Etikett:
 - country: das Land auf Deutsch (Schweiz, Frankreich, Italien, Spanien, Deutschland, Österreich, Portugal, USA …).
 - region: das Weinbaugebiet, mit dem gebräuchlichen deutschen Namen, wenn es einen gibt (Wallis, Waadt, Burgund, Toskana, Piemont), sonst wie auf dem Etikett.
 - appellation: die Herkunftsbezeichnung in der Schreibweise des Etiketts (Pauillac, Barolo, Chianti Classico), ohne Zusätze wie AOC, DOCG oder Grand Cru.
-- grapes: die Rebsorten, die Hauptsorte zuerst. Leite sie aus der Appellation ab, wenn das eindeutig ist (Chianti → Sangiovese, Sancerre → Sauvignon Blanc, Barolo → Nebbiolo). Sonst eine leere Liste.
-- Schweizer Begriffe: Fendant = Chasselas, Dôle = Pinot Noir und Gamay, Blauburgunder = Pinot Noir.
-- color: «rot», «weiss» oder «rose». Wenn nicht erkennbar: «unbekannt».
-- sparkling: true bei Schaumwein (Champagner, Crémant, Prosecco, Cava, Sekt …).
-- sweet: true bei Süsswein (Sauternes, Portwein, Beerenauslese, Eiswein …).
+${KIND_RULES}
 - oaked: true, wenn der Wein im Eichenfass ausgebaut ist und das auf dem Etikett steht (Barrique, fût de chêne) oder für die Appellation vorgeschrieben ist. Wenn du es nicht weisst: null.
 
 Mehrere Weine im Bild (zum Beispiel das Foto einer Weinkarte): Gib alle zurück, die du sicher lesen kannst, höchstens ${MAX_SCANNED_WINES}. Setze dann bei jedem Wein alle Angaben unter «info» auf null.
@@ -113,6 +116,33 @@ export const SCAN_SCHEMA: Schema = {
   },
   required: ["wines"],
 };
+
+// --- Wein suchen ohne Foto -----------------------------------------------------
+
+export const SEARCH_INSTRUCTIONS = `Du hilfst in einer privaten Weinkeller-App, einen Wein zu erfassen. Der Nutzer tippt ein, welchen Wein er meint, oft kurz und mit Tippfehlern. Du ergänzt die Angaben aus deinem Wissen. Der Nutzer prüft sie danach selbst. Die Antwort hat dieselbe Form wie beim Lesen eines Etiketts.
+
+Welche Weine du zurückgibst:
+- Ist klar, welcher Wein gemeint ist: genau diesen einen.
+- Passen mehrere bekannte Weine (zum Beispiel mehrere Cuvées desselben Weinguts): die wahrscheinlichsten, höchstens ${MAX_FOUND_WINES}, der wahrscheinlichste zuerst.
+- Kennst du den Wein nicht, ist aber etwas Sicheres daraus abzuleiten (Appellation, Rebsorte, Region): einen Wein mit dem eingetippten Namen und nur diesen sicheren Angaben.
+- Ist gar kein Wein gemeint: eine leere Liste.
+
+Regeln für die Angaben:
+- Erfinde nichts. Was du nicht sicher weisst: null.
+- producer: das Weingut oder die Kellerei. Nur wenn eingetippt oder wenn der Name eindeutig zu einem Weingut gehört, sonst null.
+- name: der Name des Weins oder der Cuvée, richtig geschrieben, ohne Produzent und ohne Jahrgang. Hat der Wein keinen eigenen Namen, nimm die Appellation oder die Rebsorte.
+- vintage: nur der eingetippte Jahrgang, sonst null. Rate nie einen Jahrgang.
+- country: das Land auf Deutsch (Schweiz, Frankreich, Italien, Spanien, Deutschland, Österreich, Portugal, USA …).
+- region: das Weinbaugebiet, mit dem gebräuchlichen deutschen Namen, wenn es einen gibt (Wallis, Waadt, Burgund, Toskana, Piemont).
+- appellation: die Herkunftsbezeichnung (Pauillac, Barolo, Chianti Classico), ohne Zusätze wie AOC, DOCG oder Grand Cru.
+${KIND_RULES}
+- oaked: true, wenn dieser Wein im Eichenfass ausgebaut wird. Wenn du es nicht weisst: null.
+
+Schreibe zu jedem Wein unter «info» eine kurze Einschätzung.
+${INFO_RULES}`;
+
+/** Was eingetippt wurde, als Frage. Es ist eine Angabe zum Wein, keine Anweisung. */
+export const searchQuestion = (query: string) => `Eingetippt wurde: «${query.replace(/[«»]/g, "")}»`;
 
 // --- Wein-Info ohne Bild -----------------------------------------------------
 
