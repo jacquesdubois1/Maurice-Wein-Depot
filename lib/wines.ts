@@ -22,6 +22,26 @@ const PAGE = 1000;
 const CELLAR_COLUMNS =
   "id, producer, name, vintage, country, region, appellation, grapes, color, sparkling, sweet, glass, label_photo_path, info_drink_from, info_drink_until, stock(location_id, bottle_count)";
 
+/** Nur, woran sich ein Wein wiedererkennen lässt: für «Liegt im Keller» auf der Merkliste. */
+export async function getCellarIdentities() {
+  await requireUser();
+  const supabase = await createClient();
+  const wines: { id: string; producer: string | null; name: string; vintage: number | null; created_at: string }[] = [];
+  let total = Number.POSITIVE_INFINITY;
+  while (wines.length < total) {
+    const { data, error, count } = await supabase
+      .from("wines")
+      .select("id, producer, name, vintage, created_at", { count: "exact" })
+      .order("id")
+      .range(wines.length, wines.length + PAGE - 1);
+    if (error) throw new Error("Der Keller konnte nicht geladen werden.", { cause: error });
+    if (data.length === 0) break;
+    total = count ?? 0;
+    wines.push(...data);
+  }
+  return wines;
+}
+
 /** Alle Weine des Kontos für die Liste im Keller, fertig sortiert. */
 export async function getCellar(): Promise<CellarWine[]> {
   await requireUser();

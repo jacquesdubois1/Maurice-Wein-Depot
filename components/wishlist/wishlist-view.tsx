@@ -43,12 +43,15 @@ export function WishlistView({
   wishes,
   thumbs,
   locations,
+  stored,
 }: {
   wishes: WishCard[];
   /** Signierte Adressen der kleinen Etikett-Bilder (Pfad → Adresse) */
   thumbs: Record<string, string>;
   /** Der erste ist die Vorgabe */
   locations: { id: string; name: string }[];
+  /** Gekaufte Weine, die schon im Keller liegen (Eintrag → Wein im Keller) */
+  stored: Record<string, string>;
 }) {
   const [tab, setTab] = useState<Tab>("offen");
   const [search, setSearch] = useState("");
@@ -184,6 +187,15 @@ export function WishlistView({
                           setError(text);
                         }}
                       />
+                    ) : tab === "gekauft" && stored[wish.id] ? (
+                      // Kein zweites Einlagern: Die Flaschen würden doppelt gezählt.
+                      <Link
+                        href={`/wein/${stored[wish.id]}`}
+                        className="flex min-h-12 items-center justify-between gap-3 border-t border-line pt-3 text-lg font-medium"
+                      >
+                        Liegt im Keller
+                        <ChevronRightIcon className="size-6 shrink-0 text-ink-muted" />
+                      </Link>
                     ) : tab === "gekauft" ? (
                       <>
                         <Button

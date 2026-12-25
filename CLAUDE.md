@@ -568,7 +568,8 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
   (`wishlist.bought_at`), gegliedert nach Art. «Gekauft» hakt ab, mit «Rückgängig» oben (unten liegt
   «Wein merken»). Unter «Gekauft» legt «In den Keller» (`move-to-cellar.tsx`, `moveWishToCellar`) den Wein
   mit Lagerort und Anzahl in den Bestand; ist er schon dort, kommen die Flaschen dazu. Danach
-  verschwindet der Eintrag ohne Rückfrage. Der längere Weg über die Seite des Weins bleibt.
+  verschwindet der Eintrag ohne Rückfrage. Kam ein gekaufter Wein auf anderem Weg in den Keller
+  (Vivino-Import), steht statt des Knopfs «Liegt im Keller» (`storedWishes`), damit nichts doppelt zählt. Der längere Weg über die Seite des Weins bleibt.
 - **Preis und Bewertung** (Wunsch vom 25.12.2026, abweichend von SPEC §1; `lib/market.ts`,
   `app/api/market`, `market-card.tsx`): Gemini mit Google-Suche, nach einem Scan von selbst, sonst mit
   «Preis suchen». Ohne Quelle zeigt die App nichts. **Nicht speichern und die Suchvorschläge immer mit

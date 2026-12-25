@@ -2,6 +2,7 @@
 // mit denen ein gemerkter Wein angezeigt wird.
 
 import { searchWords } from "@/lib/cellar";
+import { duplicateKey, type WineIdentity } from "@/lib/duplicates";
 import { normalizeTerm, type GlassKey, type WineColor } from "@/lib/glasses";
 import { COLOR_NAMES, formatPrice, wineKind } from "@/lib/wine-text";
 
@@ -24,7 +25,7 @@ export type WishCard = {
   seen_on: string;
   price_seen: number | null;
   label_photo_path: string | null;
-  /** Abgehakt: gekauft, aber noch nicht im Keller. Leer = noch kaufen */
+  /** Abgehakt: gekauft. Leer = noch kaufen */
   bought_at: string | null;
   created_at: string;
 };
@@ -99,4 +100,28 @@ export function wishHeadline(shown: number, total: number, bought: boolean): str
 /** Farbe als Wort für die Anzeige – oder der Hinweis, dass sie fehlt. */
 export function colorWord(color: WineColor | null): string {
   return color ? COLOR_NAMES[color] : "nicht angegeben";
+}
+
+/**
+ * Gekaufte Weine, die schon im Keller liegen (Eintrag → Wein im Keller). Es zählt nur, was seit
+ * dem Abhaken in den Keller kam: Wer einen Wein nachkauft, den er schon hat, soll die neuen
+ * Flaschen weiterhin mit «In den Keller» dazulegen können.
+ */
+export function storedWishes(
+  wishes: readonly Pick<WishCard, "id" | "producer" | "name" | "vintage" | "bought_at">[],
+  wines: readonly (WineIdentity & { id: string; created_at: string })[],
+): Record<string, string> {
+  const byKey = new Map<string, { id: string; since: number }>();
+  for (const wine of wines) {
+    const key = duplicateKey(wine);
+    const since = Date.parse(wine.created_at);
+    if (since > (byKey.get(key)?.since ?? -Infinity)) byKey.set(key, { id: wine.id, since });
+  }
+  const stored: Record<string, string> = {};
+  for (const wish of wishes) {
+    if (!wish.bought_at) continue;
+    const wine = byKey.get(duplicateKey(wish));
+    if (wine && wine.since >= Date.parse(wish.bought_at)) stored[wish.id] = wine.id;
+  }
+  return stored;
 }

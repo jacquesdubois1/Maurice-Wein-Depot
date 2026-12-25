@@ -366,6 +366,16 @@ console.log("Abhaken wie eine To-do-Liste, dann in den Keller");
   const all = (await wines()).filter((wine) => wine.name === "Abhak-Champagner");
   check("Liegt er schon im Keller, zählen die Flaschen dazu", all.length === 1 && all[0].stock[0].bottle_count === 7, JSON.stringify(all.map((wine) => wine.stock)));
 
+  // Wie beim Vivino-Import: abgehakt und zugleich im Keller.
+  await db.from("wishlist").insert({ name: "Abhak-Champagner", color: "rose", sparkling: true, bought_at: all[0].created_at });
+  await openList();
+  await choice("Gekauft").click();
+  check("Schon im Keller: «Liegt im Keller» statt des Knopfs", (await shows(entry("Abhak-Champagner").getByRole("link", { name: "Liegt im Keller" }))) && (await entry("Abhak-Champagner").getByRole("button", { name: "In den Keller" }).count()) === 0);
+  await checkRules(page, "Merkliste «Liegt im Keller»");
+  await entry("Abhak-Champagner").scrollIntoViewIfNeeded();
+  await shot("p5-14-liegt-im-keller");
+  await db.from("wishlist").delete().eq("name", "Abhak-Champagner");
+
   await entry("Abhak-Farblos").getByRole("button", { name: "In den Keller" }).click();
   await button("In den Keller legen").click();
   check("Ohne Farbe wird danach gefragt", await shows(words("Bitte wähle die Farbe des Weins.")));

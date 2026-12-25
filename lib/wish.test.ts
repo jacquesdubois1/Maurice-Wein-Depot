@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { filterWishes, formatDate, seenLine, sortWishes, wishHeadline, wishKind, type WishCard } from "./wish";
+import { filterWishes, formatDate, seenLine, sortWishes, storedWishes, wishHeadline, wishKind, type WishCard } from "./wish";
 
 const wish = (input: Partial<WishCard> & Pick<WishCard, "id" | "name">): WishCard => ({
   producer: null,
@@ -73,5 +73,23 @@ describe("Merkliste: Anzeige", () => {
     expect(wishKind({ color: null, sparkling: true, sweet: false })).toBe("Schaumwein");
     expect(wishKind({ color: null, sparkling: false, sweet: true })).toBe("Süsswein");
     expect(wishKind({ color: null, sparkling: true, sweet: true })).toBe("Schaumwein, süss");
+  });
+});
+
+describe("Gekauft und schon im Keller", () => {
+  const wish = { id: "m", producer: "Château X", name: "Médoc", vintage: 2016, bought_at: "2026-12-25T11:00:00+00:00" };
+  const wine = { id: "w", producer: "chateau x", name: "Medoc", vintage: 2016, created_at: "2026-12-25T11:00:00+00:00" };
+
+  it("erkennt den Wein, der beim Abhaken oder danach in den Keller kam", () => {
+    expect(storedWishes([wish], [wine])).toEqual({ m: "w" });
+  });
+
+  it("lässt beim Nachkaufen den Weg in den Keller offen", () => {
+    expect(storedWishes([wish], [{ ...wine, created_at: "2026-12-01T00:00:00+00:00" }])).toEqual({});
+  });
+
+  it("betrifft nur Abgehaktes und nur denselben Jahrgang", () => {
+    expect(storedWishes([{ ...wish, bought_at: null }], [wine])).toEqual({});
+    expect(storedWishes([wish], [{ ...wine, vintage: 2017 }])).toEqual({});
   });
 });
