@@ -139,6 +139,10 @@ create table if not exists public.wines (
   )
 );
 
+-- Geschmacksprofil der KI: Säure, Süsse, Tannin, Körper, je 1 bis 5 (0 = unbekannt).
+alter table public.wines
+  add column if not exists info_taste smallint[] check (cardinality(info_taste) = 4);
+
 create index if not exists wines_user_idx on public.wines (user_id);
 
 drop trigger if exists wines_set_updated_at on public.wines;
@@ -233,6 +237,9 @@ create table if not exists public.wishlist (
 -- Abgehakt, also gekauft, aber noch nicht im Keller (leer = noch kaufen).
 alter table public.wishlist
   add column if not exists bought_at timestamptz;
+
+alter table public.wishlist
+  add column if not exists info_taste smallint[] check (cardinality(info_taste) = 4);
 
 create index if not exists wishlist_user_idx on public.wishlist (user_id);
 
@@ -427,7 +434,7 @@ begin
     rating, notes, label_photo_path,
     glass, glass_match, glass_reason, glass_source,
     info_description, info_serving_temp, info_decant, info_food,
-    info_drink_from, info_drink_until, info_source
+    info_drink_from, info_drink_until, info_source, info_taste
   ) values (
     current_user_id, w.producer, w.name, w.vintage, w.country, w.region, w.appellation,
     coalesce(w.grapes, '{}'),
@@ -436,7 +443,7 @@ begin
     w.rating, w.notes, w.label_photo_path,
     w.glass, w.glass_match, w.glass_reason, w.glass_source,
     w.info_description, w.info_serving_temp, w.info_decant, coalesce(w.info_food, '{}'),
-    w.info_drink_from, w.info_drink_until, w.info_source
+    w.info_drink_from, w.info_drink_until, w.info_source, w.info_taste
   )
   returning id into new_id;
 
@@ -511,6 +518,7 @@ begin
     info_food = case when with_info then coalesce(w.info_food, '{}') else info_food end,
     info_drink_from = case when with_info then w.info_drink_from else info_drink_from end,
     info_drink_until = case when with_info then w.info_drink_until else info_drink_until end,
+    info_taste = case when with_info then w.info_taste else info_taste end,
     info_source = case when with_info then w.info_source else info_source end
   where id = p_wine_id and user_id = current_user_id;
 

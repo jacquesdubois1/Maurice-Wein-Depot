@@ -190,6 +190,7 @@ export type Database = {
           info_food: string[]
           info_serving_temp: string | null
           info_source: Database["public"]["Enums"]["info_source"] | null
+          info_taste: number[] | null
           label_photo_path: string | null
           name: string
           notes: string | null
@@ -226,6 +227,7 @@ export type Database = {
           info_food?: string[]
           info_serving_temp?: string | null
           info_source?: Database["public"]["Enums"]["info_source"] | null
+          info_taste?: number[] | null
           label_photo_path?: string | null
           name: string
           notes?: string | null
@@ -261,6 +263,7 @@ export type Database = {
           info_food?: string[]
           info_serving_temp?: string | null
           info_source?: Database["public"]["Enums"]["info_source"] | null
+          info_taste?: number[] | null
           label_photo_path?: string | null
           name?: string
           notes?: string | null
@@ -300,6 +303,7 @@ export type Database = {
           info_food: string[]
           info_serving_temp: string | null
           info_source: Database["public"]["Enums"]["info_source"] | null
+          info_taste: number[] | null
           label_photo_path: string | null
           name: string
           notes: string | null
@@ -337,6 +341,7 @@ export type Database = {
           info_food?: string[]
           info_serving_temp?: string | null
           info_source?: Database["public"]["Enums"]["info_source"] | null
+          info_taste?: number[] | null
           label_photo_path?: string | null
           name: string
           notes?: string | null
@@ -373,6 +378,7 @@ export type Database = {
           info_food?: string[]
           info_serving_temp?: string | null
           info_source?: Database["public"]["Enums"]["info_source"] | null
+          info_taste?: number[] | null
           label_photo_path?: string | null
           name?: string
           notes?: string | null

@@ -28,6 +28,7 @@ const INFO_RULES = `Regeln für die Wein-Info:
 - serving_temp: die Serviertemperatur als Bereich, zum Beispiel «16–18 °C».
 - decant: ob dekantieren und wie lange, zum Beispiel «1 Stunde dekantieren» oder «Nicht nötig».
 - food: 3 bis 5 passende Gerichte als Stichworte.
+- taste: das Geschmacksprofil als Liste von genau vier ganzen Zahlen von 1 bis 5 in dieser Reihenfolge: Säure (1 weich, 5 säurebetont), Süsse (1 trocken, 5 süss), Tannin (1 sanft, 5 tanninreich), Körper (1 leicht, 5 kräftig). 0, wenn du es nicht weisst; bei Weisswein, Rosé und Schaumwein ist Tannin immer 0.
 - drink_from und drink_until: das Trinkfenster als ganze Jahre, eher vorsichtig geschätzt. Nur wenn der Jahrgang bekannt ist, sonst null.
 - Wenn du bei einer Angabe unsicher bist: null.`;
 
@@ -38,10 +39,11 @@ const INFO_SCHEMA: Schema = {
     serving_temp: text("Serviertemperatur, z. B. 16–18 °C"),
     decant: text("Dekantieren: ja oder nein, und wie lange"),
     food: { type: "array", items: { type: "string" }, description: "3 bis 5 passende Gerichte" },
+    taste: { type: "array", items: { type: "integer" }, description: "Säure, Süsse, Tannin, Körper: je 1 bis 5, 0 = unbekannt" },
     drink_from: wholeYear("Trinkfenster: ab diesem Jahr. Nur mit Jahrgang"),
     drink_until: wholeYear("Trinkfenster: bis zu diesem Jahr. Nur mit Jahrgang"),
   },
-  required: ["description", "serving_temp", "decant", "food", "drink_from", "drink_until"],
+  required: ["description", "serving_temp", "decant", "food", "taste", "drink_from", "drink_until"],
 };
 
 // --- Etikett lesen -----------------------------------------------------------

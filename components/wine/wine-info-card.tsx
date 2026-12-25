@@ -5,6 +5,7 @@ import { drinkStatus, drinkWindowText, zurichYear } from "@/lib/drinking";
 import type { WineInfoInput } from "@/lib/wine-form";
 
 import { DrinkBadge } from "./drink-badge";
+import { TasteProfile } from "./taste-profile";
 import { WineInfoButton } from "./wine-info-button";
 
 /**
@@ -28,8 +29,9 @@ export function WineInfoCard({ id, kind, info: wine }: { id: string; kind: "wine
   }
   if (wine.info_serving_temp) info.push(["Serviertemperatur", wine.info_serving_temp]);
   if (wine.info_decant) info.push(["Dekantieren", wine.info_decant]);
-  if (wine.info_food.length > 0) info.push(["Passt zu", wine.info_food.join(", ")]);
-  const hasInfo = Boolean(wine.info_description) || info.length > 0;
+  const food = wine.info_food;
+  const hasInfo =
+    Boolean(wine.info_description) || info.length > 0 || food.length > 0 || wine.info_taste !== null;
 
   return (
     <Card>
@@ -49,6 +51,20 @@ export function WineInfoCard({ id, kind, info: wine }: { id: string; kind: "wine
                 </div>
               ))}
             </dl>
+          ) : null}
+          <TasteProfile taste={wine.info_taste} />
+          {food.length > 0 ? (
+            <div className="mt-5">
+              <h3 className="text-lg font-medium">Passt zu</h3>
+              {/* Schilder zum Lesen, keine Knöpfe: ohne Rand und ohne Glas. */}
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {food.map((dish) => (
+                  <li key={dish} className="rounded-full bg-raised px-4 py-2 [overflow-wrap:anywhere]">
+                    {dish}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
         </>
       ) : (

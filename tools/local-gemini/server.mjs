@@ -26,6 +26,7 @@ const INFO = {
   serving_temp: "16–18 °C",
   decant: "1 bis 2 Stunden dekantieren",
   food: ["Brasato", "Trüffel-Risotto", "Wild", "Hartkäse"],
+  taste: [4, 1, 5, 4],
   drink_from: 2024,
   drink_until: 2040,
 };
@@ -35,6 +36,7 @@ const EMPTY_INFO = {
   serving_temp: null,
   decant: null,
   food: [],
+  taste: [0, 0, 0, 0],
   drink_from: null,
   drink_until: null,
 };

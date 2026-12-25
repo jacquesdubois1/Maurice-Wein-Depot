@@ -198,6 +198,7 @@ export async function generateWishInfo(wishId: string): Promise<ActionResult> {
         info_serving_temp: info.servingTemp,
         info_decant: info.decant,
         info_food: info.food,
+        info_taste: info.taste,
         info_drink_from: info.drinkFrom,
         info_drink_until: info.drinkUntil,
         info_source: "ki",

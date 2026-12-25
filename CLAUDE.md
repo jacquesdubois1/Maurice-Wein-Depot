@@ -544,6 +544,10 @@ im Vercel-Log unter `/api/scan` («KI-Aufruf abgelehnt …»).
 
 **Wein-Info** (SPEC §6)
 
+- **Geschmacksprofil** (Wunsch vom 25.12.2026 nach dem Vorbild von Vivino; `lib/taste.ts`,
+  `taste-profile.tsx`, Spalte `info_taste`): Säure, Süsse, Tannin, Körper je 1–5, 0 = unbekannt (Zeile
+  fällt weg). Kommt im selben KI-Aufruf wie die Wein-Info und ist nicht von Hand änderbar. Die Marke ist
+  `wine-rot`, nicht das Rot der Knöpfe, und verdeckt nie ein Wort. Gerichte stehen als Schilder ohne Rand.
 - Kommt mit dem Scan (ein Aufruf) oder über «Wein-Info ergänzen» auf der Wein-Seite
   (`generateWineInfo`, Text ohne Bild, zählt zum Tageslimit). Bei vorhandener Info heisst der Knopf
   «Neu erzeugen» und fragt nach. An die KI gehen nur die Angaben zum Wein (`factsOf`) – keine

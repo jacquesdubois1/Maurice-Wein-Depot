@@ -34,6 +34,7 @@ const BAROLO = {
     serving_temp: "16–18 °C",
     decant: "2 Stunden dekantieren",
     food: ["Brasato", "Trüffel-Risotto", "Hartkäse"],
+    taste: [4, 1, 5, 5],
     drink_from: 2026,
     drink_until: 2046,
   },
@@ -78,6 +79,7 @@ describe("Antwort der KI lesen", () => {
         servingTemp: "16–18 °C",
         decant: "2 Stunden dekantieren",
         food: ["Brasato", "Trüffel-Risotto", "Hartkäse"],
+        taste: [4, 1, 5, 5],
         drinkFrom: 2026,
         drinkUntil: 2046,
       },
@@ -168,6 +170,7 @@ describe("Wein-Info der KI lesen", () => {
       servingTemp: null,
       decant: null,
       food: [],
+      taste: null,
       drinkFrom: null,
       drinkUntil: 2030,
     });
@@ -256,6 +259,7 @@ describe("Erkannten Wein ins Formular übernehmen", () => {
       "infoServingTemp",
       "infoDecant",
       "infoFood",
+      "infoTaste",
       "infoDrinkFrom",
       "infoDrinkUntil",
     ]);
@@ -286,7 +290,7 @@ describe("Erkannten Wein ins Formular übernehmen", () => {
     const second = applyScan(first, scanned({ name: "Fendant", color: "weiss", grapes: ["Chasselas"] }));
     expect(second).toMatchObject({ name: "Fendant", color: "weiss", grapes: "Chasselas", producer: "", vintage: "" });
     // Was der zweite Wein nicht nennt, ist wieder leer und nicht mehr markiert.
-    expect(second.aiFields).toEqual(["name", "grapes", "color", "infoDescription", "infoServingTemp", "infoDecant", "infoFood", "infoDrinkFrom", "infoDrinkUntil"]);
+    expect(second.aiFields).toEqual(["name", "grapes", "color", "infoDescription", "infoServingTemp", "infoDecant", "infoFood", "infoTaste", "infoDrinkFrom", "infoDrinkUntil"]);
   });
 
   it("lässt eine von Hand geschriebene Wein-Info stehen", () => {

@@ -379,13 +379,14 @@ check("Wein-Info: Beschreibung", await seen(page.getByText(/^Kräftiger, lange h
 check("Wein-Info: Trinkfenster mit Trinkreife", /2024 bis 2040\s*Trinkreif/.test(await detail("Trinkfenster").textContent()), await detail("Trinkfenster").textContent());
 check("Wein-Info: Serviertemperatur", (await detail("Serviertemperatur").textContent()).trim() === "16–18 °C");
 check("Wein-Info: Dekantieren", (await detail("Dekantieren").textContent()).trim() === "1 bis 2 Stunden dekantieren");
-check("Wein-Info: Passt zu", (await detail("Passt zu").textContent()).trim() === "Brasato, Trüffel-Risotto, Wild, Hartkäse");
+check("Wein-Info: Passt zu", (await seen(page.getByRole("heading", { name: "Passt zu" }).locator("xpath=following-sibling::ul")).locator("li").allTextContents()).join() === "Brasato,Trüffel-Risotto,Wild,Hartkäse");
 check("Bei vorhandener Wein-Info heisst der Knopf «Neu erzeugen»", await button("Neu erzeugen").isVisible());
 check(
   "In der Datenbank: Foto, Wein-Info als «ki», Glas laut Riedel",
   baroloWine?.label_photo_path?.startsWith(`${userId}/`) &&
     baroloWine.info_source === "ki" &&
     baroloWine.info_food.length === 4 &&
+    baroloWine.info_taste?.join() === "4,1,5,4" &&
     baroloWine.info_drink_from === 2024 &&
     baroloWine.info_drink_until === 2040 &&
     baroloWine.glass === "pinot_noir" &&
@@ -393,6 +394,21 @@ check(
   JSON.stringify({ photo: baroloWine?.label_photo_path, info: baroloWine?.info_source, glass: baroloWine?.glass_source }),
 );
 check("Der Entwurf ist weg", (await draft()) === null);
+{
+  const card = seen(page.locator("section").filter({ has: page.getByRole("heading", { name: "Wein-Info", exact: true }) }));
+  const rows = await card.getByRole("heading", { name: "Geschmack" }).locator("xpath=following-sibling::ul/li").allTextContents();
+  check("Geschmack: vier Balken in fester Reihenfolge", rows.join("|") === "WeichSäure4 von 5|TrockenSüss1 von 5|SanftTannin5 von 5|LeichtKräftig4 von 5", rows.join("|"));
+  const overlap = await card.locator("li:has(.bg-wine-rot)").evaluateAll((items) => items.some((item) => {
+    const mark = item.querySelector(".bg-wine-rot").getBoundingClientRect();
+    return [item.children[0], item.children[2]].some((word) => { const range = document.createRange(); range.selectNodeContents(word); const box = range.getBoundingClientRect(); return box.left < mark.right && box.right > mark.left; });
+  }));
+  check("Die Marke verdeckt kein Wort", !overlap);
+  const spill = await card.locator("li:has(.bg-wine-rot)").evaluateAll((items) => items.some((item) => item.children[0].scrollWidth > item.children[0].clientWidth + 1 || item.children[2].scrollWidth > item.children[2].clientWidth + 1));
+  check("Jedes Wort hat einzeilig Platz", !spill);
+  check("Gerichte als einzelne Schilder", (await card.getByRole("heading", { name: "Passt zu" }).locator("xpath=following-sibling::ul/li").count()) === 4);
+  await card.getByRole("heading", { name: "Geschmack" }).scrollIntoViewIfNeeded();
+  await shot("p4-15-geschmack");
+}
 check("Beim Speichern wurde die KI nicht nochmals gefragt", (await ai.log()).length === 1);
 await checkRules(page, "Wein mit Foto");
 await shot("p4-05-wein");

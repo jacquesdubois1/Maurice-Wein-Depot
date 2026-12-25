@@ -4,6 +4,7 @@
 // Läuft im Browser (Prüfung beim Antippen von «Speichern», Glas-Empfehlung live) und
 // auf dem Server (dieselbe Prüfung nochmals – dem Browser wird nichts geglaubt).
 
+import { parseTaste, tasteText } from "@/lib/taste";
 import {
   GLASS_KEYS,
   normalizeTerm,
@@ -64,6 +65,8 @@ export type WineFormValues = {
   infoDecant: string;
   /** Passende Gerichte, mit Komma getrennt */
   infoFood: string;
+  /** Geschmacksprofil der KI als Text, siehe lib/taste.ts */
+  infoTaste: string;
   infoDrinkFrom: string;
   infoDrinkUntil: string;
   /** Die Wein-Info steht noch so da, wie die KI sie geschrieben hat */
@@ -72,12 +75,13 @@ export type WineFormValues = {
   aiFields: AiField[];
 };
 
-/** Die sechs Felder der Wein-Info. */
+/** Die Felder der Wein-Info. */
 export const INFO_FIELDS = [
   "infoDescription",
   "infoServingTemp",
   "infoDecant",
   "infoFood",
+  "infoTaste",
   "infoDrinkFrom",
   "infoDrinkUntil",
 ] as const;
@@ -135,6 +139,7 @@ export type WineInfoInput = {
   info_serving_temp: string | null;
   info_decant: string | null;
   info_food: string[];
+  info_taste: number[] | null;
   info_drink_from: number | null;
   info_drink_until: number | null;
   /** `null`: Es gibt keine Wein-Info */
@@ -233,6 +238,7 @@ export function emptyWineForm(locationIds: readonly string[]): WineFormValues {
     infoServingTemp: "",
     infoDecant: "",
     infoFood: "",
+    infoTaste: "",
     infoDrinkFrom: "",
     infoDrinkUntil: "",
     infoAi: false,
@@ -294,6 +300,7 @@ export function coerceWineFormValues(raw: unknown): WineFormValues {
     infoServingTemp: text(input.infoServingTemp),
     infoDecant: text(input.infoDecant),
     infoFood: text(input.infoFood),
+    infoTaste: text(input.infoTaste, 20),
     infoDrinkFrom: text(input.infoDrinkFrom, 20),
     infoDrinkUntil: text(input.infoDrinkUntil, 20),
     infoAi: input.infoAi === true,
@@ -641,6 +648,8 @@ function parseFields(
       info_serving_temp: infoServingTemp,
       info_decant: infoDecant,
       info_food: food,
+      // Ohne die übrigen Angaben verschwindet auch das Profil: Es lässt sich nicht einzeln leeren.
+      info_taste: hasInfo ? parseTaste(values.infoTaste) : null,
       info_drink_from: drinkFrom,
       info_drink_until: drinkUntil,
       // Von Hand geändert heisst «bearbeitet» – dann überschreibt die KI nichts mehr von selbst.
@@ -730,6 +739,7 @@ export function wishToFormValues(wish: WishForForm): WineFormValues {
     infoServingTemp: wish.info_serving_temp ?? "",
     infoDecant: wish.info_decant ?? "",
     infoFood: wish.info_food.join(", "),
+    infoTaste: tasteText(wish.info_taste),
     infoDrinkFrom: wish.info_drink_from === null ? "" : String(wish.info_drink_from),
     infoDrinkUntil: wish.info_drink_until === null ? "" : String(wish.info_drink_until),
     infoAi: wish.info_source === "ki",
@@ -791,6 +801,7 @@ export function wineToFormValues(
     infoServingTemp: wine.info_serving_temp ?? "",
     infoDecant: wine.info_decant ?? "",
     infoFood: wine.info_food.join(", "),
+    infoTaste: tasteText(wine.info_taste),
     infoDrinkFrom: wine.info_drink_from === null ? "" : String(wine.info_drink_from),
     infoDrinkUntil: wine.info_drink_until === null ? "" : String(wine.info_drink_until),
     infoAi: wine.info_source === "ki",

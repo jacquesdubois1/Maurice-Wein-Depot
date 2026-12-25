@@ -41,6 +41,7 @@ const INFO = {
     info_serving_temp: "17–18 °C",
     info_decant: "1 Stunde dekantieren",
     info_food: ["Lammgigot", "Entrecôte", "Hartkäse"],
+    info_taste: [4, 1, 4, 5],
     info_drink_from: YEAR - 3,
     info_drink_until: YEAR + 12,
   },

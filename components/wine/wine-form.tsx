@@ -83,6 +83,7 @@ import {
   ruleTarget,
   type GlassFields,
 } from "@/lib/wine-glass";
+import { parseTaste } from "@/lib/taste";
 import { COLOR_NAMES, formatBottles, originLine, wineFullName } from "@/lib/wine-text";
 import { wishKind } from "@/lib/wish";
 
@@ -91,6 +92,7 @@ import { LabelPhoto } from "./label-photo";
 import { MarketCard } from "./market-card";
 import { RatingField } from "./rating";
 import { PhotoButton, ScanChoice, ScanProgress, ScanStart } from "./scan-steps";
+import { TasteProfile } from "./taste-profile";
 import { useLabelScan } from "./use-label-scan";
 
 type LocationOption = { id: string; name: string };
@@ -190,6 +192,7 @@ const MORE_FIELDS = [
   "infoServingTemp",
   "infoDecant",
   "infoFood",
+  "infoTaste",
   "infoDrinkFrom",
   "infoDrinkUntil",
 ] as const;
@@ -731,6 +734,7 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
           {values.infoAi ? (
             <p className="text-ink-muted">KI-Einschätzung. Du kannst jede Angabe ändern.</p>
           ) : null}
+          <TasteProfile taste={parseTaste(values.infoTaste)} />
           <TextAreaField
             label="Beschreibung"
             field="infoDescription"

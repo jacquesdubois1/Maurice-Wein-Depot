@@ -52,13 +52,14 @@ describe("Auftrag zum Etikett (SPEC §6)", () => {
 });
 
 describe("Auftrag zur Wein-Info", () => {
-  it("verlangt die fünf Angaben der SPEC, jede darf fehlen", () => {
+  it("verlangt die Angaben der SPEC und das Geschmacksprofil, jede darf fehlen", () => {
     const info = INFO_SCHEMA as Schema;
     expect(Object.keys(info.properties ?? {})).toEqual([
       "description",
       "serving_temp",
       "decant",
       "food",
+      "taste",
       "drink_from",
       "drink_until",
     ]);

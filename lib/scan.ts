@@ -2,6 +2,7 @@
 // und ohne den Aufruf selbst. Hier steht, wie eine Antwort der KI geprüft wird (ihr wird
 // nichts geglaubt) und wie sie ins Formular kommt. Läuft auf dem Server und im Browser.
 
+import { readTaste, tasteText } from "@/lib/taste";
 import { normalizeTerm, type WineColor } from "@/lib/glasses";
 import {
   AI_FIELDS,
@@ -18,6 +19,8 @@ export type ScannedInfo = {
   servingTemp: string | null;
   decant: string | null;
   food: string[];
+  /** Geschmacksprofil, siehe lib/taste.ts */
+  taste: number[] | null;
   drinkFrom: number | null;
   drinkUntil: number | null;
 };
@@ -114,6 +117,7 @@ export function readInfo(raw: unknown, vintage: number | null): ScannedInfo | nu
     servingTemp: line(input.serving_temp, LIMITS.infoServingTemp),
     decant: line(input.decant, LIMITS.infoDecant),
     food: list(input.food, MAX_SCANNED_FOOD, LIMITS.food),
+    taste: readTaste(input.taste),
     drinkFrom,
     drinkUntil,
   };
@@ -123,6 +127,7 @@ export function readInfo(raw: unknown, vintage: number | null): ScannedInfo | nu
     info.servingTemp === null &&
     info.decant === null &&
     info.food.length === 0 &&
+    info.taste === null &&
     info.drinkFrom === null &&
     info.drinkUntil === null;
   return empty ? null : info;
@@ -200,6 +205,7 @@ function scannedValues(wine: ScannedWine): Partial<Record<AiField, string | bool
     infoServingTemp: info?.servingTemp ?? "",
     infoDecant: info?.decant ?? "",
     infoFood: info?.food.join(", ") ?? "",
+    infoTaste: tasteText(info?.taste),
     infoDrinkFrom: info?.drinkFrom == null ? "" : String(info.drinkFrom),
     infoDrinkUntil: info?.drinkUntil == null ? "" : String(info.drinkUntil),
   };
@@ -331,6 +337,7 @@ function readScanned(raw: unknown, options: { currentYear: number }): ScannedWin
                 serving_temp: info.servingTemp,
                 decant: info.decant,
                 food: info.food,
+                taste: info.taste,
                 drink_from: info.drinkFrom,
                 drink_until: info.drinkUntil,
               },
