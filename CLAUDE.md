@@ -575,6 +575,9 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
   mit Lagerort und Anzahl in den Bestand; ist er schon dort, kommen die Flaschen dazu. Danach
   verschwindet der Eintrag ohne Rückfrage. Kam ein gekaufter Wein auf anderem Weg in den Keller
   (Vivino-Import), steht statt des Knopfs «Liegt im Keller» (`storedWishes`), damit nichts doppelt zählt. Der längere Weg über die Seite des Weins bleibt.
+- **Zurück auf die Merkliste** (Wunsch vom 25.12.2026): «Auf die Merkliste» auf der Seite eines Weins im Keller
+  (`move-to-wishlist.tsx`, `moveWineToWishlist`, `wineToWish`), mit Rückfrage. Der Wein steht danach unter «Noch kaufen»
+  und ist mitsamt Bestand aus dem Keller weg; ein bestehender Eintrag wird wieder ungekauft, statt dass ein zweiter entsteht.
 - **Preis und Bewertung** (Wunsch vom 25.12.2026, abweichend von SPEC §1; `lib/market.ts`,
   `app/api/market`, `market-card.tsx`): Gemini mit Google-Suche, nach einem Scan von selbst, sonst mit
   «Preis suchen». Ohne Quelle zeigt die App nichts. **Nicht speichern und die Suchvorschläge immer mit

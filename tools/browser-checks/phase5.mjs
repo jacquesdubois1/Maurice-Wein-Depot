@@ -412,6 +412,45 @@ console.log("Abhaken wie eine To-do-Liste, dann in den Keller");
   await db.from("wishlist").delete().in("id", added.map((row) => row.id));
 }
 
+console.log("Vom Keller zurück auf die Merkliste");
+{
+  const place = (await db.from("locations").select("id").order("sort_order").limit(1)).data[0].id;
+  const base = { name: "Rück-Rotwein", producer: "Weingut Probe", vintage: 2020, color: "rot", glass: "pinot_noir", glass_source: "riedel_liste", glass_match: "Pinot Noir" };
+  const { data: [fresh] } = await db.from("wines").insert({ ...base, purchased_at: "Kronenhalle", rating: 4, notes: "Fein" }).select("id");
+  await db.from("stock").insert({ wine_id: fresh.id, location_id: place, bottle_count: 2 });
+
+  await page.goto(`${BASE}/wein/${fresh.id}`);
+  await button("Auf die Merkliste").click();
+  check("«Auf die Merkliste» fragt zuerst", await shows(words("«Weingut Probe Rück-Rotwein 2020» zurück auf die Merkliste? Er steht dann unter «Noch kaufen» und ist mitsamt Bestand nicht mehr im Keller.")));
+  await checkRules(page, "Rückfrage «Auf die Merkliste»");
+  await button("Ja, auf die Merkliste").scrollIntoViewIfNeeded();
+  await shot("p5-15-zurueck-frage");
+  await answer(button("Abbrechen"));
+  check("«Abbrechen» ändert nichts", (await wishNamed("Rück-Rotwein")) === null && (await wines()).some((wine) => wine.id === fresh.id));
+  await button("Auf die Merkliste").click();
+  await answer(button("Ja, auf die Merkliste"));
+  await page.waitForURL(/\/merkliste\/[0-9a-f-]{36}$/);
+  await saved().waitFor();
+  const wish = await wishNamed("Rück-Rotwein");
+  check("Der Wein ist ungekauft auf der Merkliste, mit Bewertung, Notizen und Glas",
+    wish?.bought_at === null && wish.rating === 4 && wish.notes === "Fein" && wish.seen_at === "Kronenhalle" && wish.glass === "pinot_noir", JSON.stringify(wish));
+  check("… und nicht mehr im Keller", !(await wines()).some((wine) => wine.name === "Rück-Rotwein"));
+  await openList();
+  check("Er steht unter «Noch kaufen»", await shows(cards().filter({ hasText: "Rück-Rotwein" })));
+
+  // Wie beim Vivino-Import: schon als gekauft auf der Merkliste.
+  await db.from("wishlist").update({ bought_at: new Date().toISOString(), price_seen: 31.5 }).eq("id", wish.id);
+  const { data: [again] } = await db.from("wines").insert(base).select("id");
+  await page.goto(`${BASE}/wein/${again.id}`);
+  await button("Auf die Merkliste").click();
+  await answer(button("Ja, auf die Merkliste"));
+  await page.waitForURL(`${BASE}/merkliste/${wish.id}`);
+  const same = (await wishes()).filter((item) => item.name === "Rück-Rotwein");
+  check("Steht er schon als gekauft da, gilt wieder derselbe Eintrag, und nichts geht verloren",
+    same.length === 1 && same[0].bought_at === null && same[0].price_seen === 31.5 && same[0].notes === "Fein", JSON.stringify(same.map(({ id, bought_at, price_seen, notes }) => ({ id, bought_at, price_seen, notes }))));
+  await db.from("wishlist").delete().eq("name", "Rück-Rotwein");
+}
+
 console.log("Gekauft → in den Keller: abbrechen");
 await page.goto(`${BASE}/merkliste/${baroloWish.id}`);
 await saved().click();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { filterWishes, formatDate, seenLine, sortWishes, storedWishes, wishHeadline, wishKind, type WishCard } from "./wish";
+import { filterWishes, formatDate, seenLine, sortWishes, storedWishes, wineToWish, wishHeadline, wishKind, type WishCard } from "./wish";
 
 const wish = (input: Partial<WishCard> & Pick<WishCard, "id" | "name">): WishCard => ({
   producer: null,
@@ -91,5 +91,84 @@ describe("Gekauft und schon im Keller", () => {
   it("betrifft nur Abgehaktes und nur denselben Jahrgang", () => {
     expect(storedWishes([{ ...wish, bought_at: null }], [wine])).toEqual({});
     expect(storedWishes([wish], [{ ...wine, vintage: 2017 }])).toEqual({});
+  });
+});
+
+describe("Vom Keller zurück auf die Merkliste", () => {
+  const wine: Parameters<typeof wineToWish>[0] = {
+    id: "w",
+    user_id: "u",
+    producer: "Château X",
+    name: "Médoc",
+    vintage: 2016,
+    country: "Frankreich",
+    region: null,
+    appellation: "Médoc",
+    grapes: ["Merlot"],
+    color: "rot",
+    sparkling: false,
+    sweet: false,
+    oaked: null,
+    source_type: "gekauft",
+    purchased_at: "Kronenhalle",
+    purchase_price: 48,
+    gift_from: null,
+    rating: 4,
+    notes: "Zum Lamm",
+    label_photo_path: "u/foto.jpg",
+    glass: "cabernet_merlot",
+    glass_match: "Bordeaux (rot)",
+    glass_reason: null,
+    glass_source: "riedel_liste",
+    info_description: "Kräftig",
+    info_serving_temp: null,
+    info_decant: null,
+    info_food: ["Lamm"],
+    info_taste: null,
+    info_drink_from: 2022,
+    info_drink_until: 2030,
+    info_source: "ki",
+    created_at: "2026-12-01T00:00:00+00:00",
+    updated_at: "2026-12-01T00:00:00+00:00",
+  };
+
+  it("nimmt mit, was die Merkliste kennt, und gilt als noch nicht gekauft", () => {
+    expect(wineToWish(wine)).toMatchObject({
+      producer: "Château X",
+      vintage: 2016,
+      bought_at: null,
+      seen_at: "Kronenhalle",
+      price_seen: 48,
+      rating: 4,
+      notes: "Zum Lamm",
+      label_photo_path: "u/foto.jpg",
+      glass: "cabernet_merlot",
+      info_food: ["Lamm"],
+      info_source: "ki",
+    });
+  });
+
+  it("übergibt nichts vom Keller, auch nicht Nummer und Datum", () => {
+    const wish = wineToWish(wine);
+    for (const key of ["id", "user_id", "created_at", "purchased_at", "source_type"]) expect(wish).not.toHaveProperty(key);
+  });
+
+  it("lässt weg, was fehlt, damit ein bestehender Eintrag es behält", () => {
+    const wish = wineToWish({ ...wine, purchased_at: null, purchase_price: null, notes: null, grapes: [], info_source: null });
+    for (const key of ["region", "seen_at", "price_seen", "notes", "buy_url", "grapes", "info_food"]) {
+      expect(wish).not.toHaveProperty(key);
+    }
+  });
+
+  it("holt den Shop-Link aus den Notizen zurück", () => {
+    const link = "https://weinhandlung.ch/medoc";
+    expect(wineToWish({ ...wine, notes: `Zum Lamm\n\nShop: ${link}` })).toMatchObject({ notes: "Zum Lamm", buy_url: link });
+    const only = wineToWish({ ...wine, notes: `Shop: ${link}` });
+    expect(only.buy_url).toBe(link);
+    expect(only).not.toHaveProperty("notes");
+  });
+
+  it("vermerkt, von wem der Wein geschenkt war", () => {
+    expect(wineToWish({ ...wine, source_type: "geschenkt", gift_from: "Anna" }).notes).toBe("Zum Lamm\n\nGeschenk von Anna");
   });
 });

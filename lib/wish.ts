@@ -4,6 +4,7 @@
 import { searchWords } from "@/lib/cellar";
 import { duplicateKey, type WineIdentity } from "@/lib/duplicates";
 import { normalizeTerm, type GlassKey, type WineColor } from "@/lib/glasses";
+import type { Tables, TablesInsert } from "@/lib/supabase/database.types";
 import { COLOR_NAMES, formatPrice, wineKind } from "@/lib/wine-text";
 
 /** Ein gemerkter Wein, wie ihn die Liste braucht. */
@@ -124,4 +125,66 @@ export function storedWishes(
     if (wine && wine.since >= Date.parse(wish.bought_at)) stored[wish.id] = wine.id;
   }
   return stored;
+}
+
+/** Zeile `Shop: …`, mit der ein Shop-Link in den Notizen des Kellers steht (`wishToCellarValues`). */
+const SHOP_LINE = /(?:^|\n+)Shop: (https?:\/\/\S+)\s*$/;
+
+/**
+ * Vom Keller zurück auf die Merkliste: der Wein als ungekaufter Eintrag, das Gegenstück zu
+ * `wishToCellarValues`. Was der Wein nicht weiss, fehlt hier: Ein bestehender Eintrag behält es.
+ */
+export function wineToWish(wine: Tables<"wines">): TablesInsert<"wishlist"> {
+  const shop = SHOP_LINE.exec(wine.notes ?? "");
+  const notes = [
+    (wine.notes ?? "").replace(SHOP_LINE, "").trim(),
+    wine.source_type === "geschenkt" && wine.gift_from ? `Geschenk von ${wine.gift_from}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  return {
+    name: wine.name,
+    color: wine.color,
+    sparkling: wine.sparkling,
+    sweet: wine.sweet,
+    glass: wine.glass,
+    glass_source: wine.glass_source,
+    glass_match: wine.glass_match,
+    glass_reason: wine.glass_reason,
+    bought_at: null,
+    ...known({
+      producer: wine.producer,
+      vintage: wine.vintage,
+      country: wine.country,
+      region: wine.region,
+      appellation: wine.appellation,
+      oaked: wine.oaked,
+      seen_at: wine.purchased_at,
+      price_seen: wine.purchase_price,
+      rating: wine.rating,
+      notes: notes || null,
+      buy_url: shop?.[1] ?? null,
+      label_photo_path: wine.label_photo_path,
+    }),
+    ...(wine.grapes.length > 0 ? { grapes: wine.grapes } : {}),
+    // Die Wein-Info gehört zusammen: ganz oder gar nicht.
+    ...(wine.info_source
+      ? {
+          info_description: wine.info_description,
+          info_serving_temp: wine.info_serving_temp,
+          info_decant: wine.info_decant,
+          info_food: wine.info_food,
+          info_taste: wine.info_taste,
+          info_drink_from: wine.info_drink_from,
+          info_drink_until: wine.info_drink_until,
+          info_source: wine.info_source,
+        }
+      : {}),
+  };
+}
+
+/** Nur die Angaben, die es gibt. */
+function known<T extends Record<string, unknown>>(fields: T): Partial<T> {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null)) as Partial<T>;
 }

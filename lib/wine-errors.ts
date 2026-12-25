@@ -20,6 +20,9 @@ export const WINE_MESSAGES = {
   wishGone: "Diesen Wein gibt es auf der Merkliste nicht mehr. Vielleicht wurde er auf dem anderen Gerät entfernt.",
   wishTickFailed: "Das hat nicht geklappt. Bitte versuche es nochmals.",
   wishMoveFailed: "Der Wein konnte nicht in den Keller gelegt werden. Bitte versuche es nochmals.",
+  wineToWishFailed: "Der Wein konnte nicht auf die Merkliste gesetzt werden. Bitte versuche es nochmals.",
+  wineStillStored:
+    "Der Wein steht wieder auf der Merkliste, liegt aber noch im Keller. Bitte versuche es nochmals oder lösche ihn hier.",
   wishStillListed: "Der Wein ist im Keller, steht aber noch auf der Merkliste. Bitte entferne ihn dort.",
   wishDeleteFailed: "Der Wein konnte nicht von der Merkliste entfernt werden. Bitte versuche es nochmals.",
 } as const;

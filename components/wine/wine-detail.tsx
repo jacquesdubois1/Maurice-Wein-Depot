@@ -22,6 +22,7 @@ import { FoodPairing, TasteProfile } from "./taste-profile";
 import { WineGone } from "./wine-gone";
 import { Facts, WineHeading, WineHero, type Fact } from "./wine-hero";
 import { MarketCard } from "./market-card";
+import { MoveToWishlist } from "./move-to-wishlist";
 import { WineInfoCard } from "./wine-info-card";
 
 /**
@@ -147,6 +148,7 @@ export async function WineDetail({ params }: { params: Promise<{ id: string }> }
           <Link href={`/wein/${wine.id}/bearbeiten`} className={buttonClass("secondary", "w-full")}>
             Bearbeiten
           </Link>
+          <MoveToWishlist wineId={wine.id} name={wineFullName(wine)} />
           <DeleteWine wineId={wine.id} name={wineFullName(wine)} />
         </div>
       </div>

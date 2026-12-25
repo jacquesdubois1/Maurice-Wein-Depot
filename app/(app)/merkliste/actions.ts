@@ -7,6 +7,7 @@ import { addToExistingWine, saveWine, type ActionResult, type SaveWineResult } f
 import { chooseGlass, describeWineInfo } from "@/lib/ai";
 import { requireUser } from "@/lib/auth";
 import { zurichYear } from "@/lib/drinking";
+import { findDuplicate } from "@/lib/duplicates";
 import { aiRule, glassFieldsFromAnswer, sameGlassInput } from "@/lib/glass-ai";
 import { glassWithoutColor } from "@/lib/glass-finder";
 import { syncGlasses } from "@/lib/glass-sync";
@@ -19,8 +20,9 @@ import { createClient } from "@/lib/supabase/server";
 import { WINE_MESSAGES, wineErrorMessage } from "@/lib/wine-errors";
 import { COLORS, MAX_BOTTLES, coerceWineFormValues, parseWishForm, wishToCellarValues } from "@/lib/wine-form";
 import { resolveGlass, withRule, type GlassFields } from "@/lib/wine-glass";
-import { getGlassRules } from "@/lib/wines";
-import { getWish } from "@/lib/wishlist";
+import { getGlassRules, getWine } from "@/lib/wines";
+import { wineToWish } from "@/lib/wish";
+import { getWish, getWishlist } from "@/lib/wishlist";
 
 // Alles, was die Merkliste ändert. Wie bei den Weinen im Keller: Jede Aktion prüft zuerst
 // die Sitzung, liest die Eingaben selbst nochmals und gibt erwartbare Fehler als Wert zurück.
@@ -290,6 +292,53 @@ export async function moveWishToCellar(input: {
     console.error("Gemerkter Wein nicht in den Keller gelegt:", error);
     return { ok: false, message: wineErrorMessage(error, WINE_MESSAGES.wishMoveFailed) };
   }
+}
+
+/**
+ * «Auf die Merkliste» auf der Seite eines Weins im Keller (Wunsch vom 25.12.2026): Der Wein steht
+ * danach unter «Noch kaufen» und ist nicht mehr im Keller. Gibt es ihn auf der Merkliste schon
+ * (abgehakt oder nicht), gilt dieser Eintrag, damit er nicht doppelt dasteht. Erst merken, dann
+ * löschen: Scheitert der zweite Schritt, ist nichts verloren, und ein neuer Versuch bringt es zu Ende.
+ */
+export async function moveWineToWishlist(wineId: string): Promise<ActionResult> {
+  let wishId: string;
+  try {
+    const user = await requireUser();
+    const found = await getWine(wineId);
+    if (!found) {
+      refresh();
+      return { ok: false, message: WINE_MESSAGES.wineGone, stale: true };
+    }
+    const { wine } = found;
+    const wish = wineToWish(wine);
+    const existing = findDuplicate(wine, await getWishlist());
+
+    const supabase = await createClient();
+    const { data, error } = existing
+      ? await supabase.from("wishlist").update(wish).eq("id", existing.id).select("id").single()
+      : await supabase.from("wishlist").insert(wish).select("id").single();
+    if (error) return { ok: false, message: wineErrorMessage(error, WINE_MESSAGES.wineToWishFailed) };
+    wishId = data.id;
+
+    const { error: deleteError } = await supabase.from("wines").delete().eq("id", wine.id);
+    if (deleteError) {
+      refresh();
+      return { ok: false, message: wineErrorMessage(deleteError, WINE_MESSAGES.wineStillStored) };
+    }
+
+    // Das Foto des Weins zeigt jetzt der Eintrag. Hatte er ein anderes, braucht es niemand mehr.
+    const old = existing?.label_photo_path;
+    if (old && old !== wine.label_photo_path && wine.label_photo_path && isPhotoPath(old, user.id)) {
+      await deleteUnusedPhotos([old]);
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Wein nicht auf die Merkliste gesetzt:", error);
+    return { ok: false, message: wineErrorMessage(error, WINE_MESSAGES.wineToWishFailed) };
+  }
+
+  refresh();
+  redirect(`/merkliste/${wishId}`, RedirectType.replace);
 }
 
 /** Nimmt einen Wein von der Merkliste. Sein Foto bleibt, wenn es ein Wein im Keller zeigt. */
