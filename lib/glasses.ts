@@ -3,11 +3,14 @@
 // sie läuft im Browser (Empfehlung live beim Erfassen) genauso wie auf dem Server.
 //
 // Reihenfolge beim Zuordnen (recommendGlass):
-//   1. eigene Regel (glass_rules, source = manuell)
-//   2. Riedels Liste (matchRiedelList)
+//   1. Riedels Liste (matchRiedelList)
+//   2. eigene Regel (glass_rules, source = manuell)
 //   3. gemerkte KI-Regel (glass_rules, source = ki)
 //   4. KI-Abfrage – nicht hier: Wer «standard» zurückbekommt, darf die KI fragen (Phase 4)
 //   5. Standard nach Farbe
+//
+// Regeln füllen nur die Lücken der Liste (Wunsch vom 25.12.2026, vorher ging eine eigene
+// Regel vor). Eine Wahl von Hand bei einem einzelnen Wein gilt immer.
 //
 // Riedels Liste gilt so, wie sie ist. Zuordnungen, die überraschen (Primitivo beim
 // Riesling-Glas, Rivaner und Müller-Thurgau bei verschiedenen Gläsern), werden nicht
@@ -59,7 +62,7 @@ export type GlassEntry = {
   sparkling?: "only" | "also";
   /** Süsswein. Ohne Angabe gilt der Eintrag nur für trockene Weine. */
   sweet?: "only" | "also";
-  /** Nur für Weine, die im Eichenfass ausgebaut sind. */
+  /** Für Weine aus dem Eichenfass. Passt auch, wenn über das Holz nichts bekannt ist. */
   oaked?: true;
   /** Bei gleichem Namen entscheidet das Land des Weins (Pinot Noir Alte / Neue Welt). */
   world?: "old" | "new";
@@ -499,7 +502,7 @@ export type WineForGlass = {
   color: WineColor;
   sparkling?: boolean | null;
   sweet?: boolean | null;
-  /** Im Eichenfass ausgebaut; leer = unbekannt und zählt wie «nein». */
+  /** Im Eichenfass ausgebaut; leer = unbekannt. Nur ein klares «nein» schliesst «im Eichenfass gelagert» aus. */
   oaked?: boolean | null;
   /** Nur für die Wahl zwischen Alter und Neuer Welt */
   country?: string | null;
@@ -515,7 +518,7 @@ function allows(entry: GlassEntry, wine: WineForGlass): boolean {
     entry.colors.includes(wine.color) &&
     fits(entry.sparkling, Boolean(wine.sparkling)) &&
     fits(entry.sweet, Boolean(wine.sweet)) &&
-    (!entry.oaked || wine.oaked === true)
+    (!entry.oaked || wine.oaked !== false)
   );
 }
 
@@ -637,18 +640,47 @@ export type GlassRule = Pick<
 >;
 
 /**
- * In dieser Reihenfolge werden die Angaben eines Weins mit den Regeln verglichen.
- * Eigene Regeln: wie bei Riedels Liste von der Appellation zur Rebsorte. Gemerkte
- * Antworten der KI: die Hauptrebsorte zuerst – sie sagt mehr über das Glas als eine
- * weite Appellation («Valais» reicht von Fendant bis Cornalin).
+ * In dieser Reihenfolge werden die Angaben eines Weins mit den Regeln verglichen: die
+ * Hauptrebsorte zuerst – sie sagt mehr über das Glas als eine weite Appellation
+ * («Valais» reicht von Fendant bis Cornalin).
  */
-const RULE_KEY_ORDER: Record<GlassRule["source"], readonly GlassRule["key_type"][]> = {
-  manuell: ["appellation", "region", "grape"],
-  ki: ["grape", "appellation", "region"],
-};
+const RULE_KEY_ORDER: readonly GlassRule["key_type"][] = ["grape", "appellation", "region"];
 
 /**
- * Sucht eine Regel für die Appellation, die Region oder die Hauptrebsorte des Weins.
+ * Der Eintrag der Liste zu einem Namen, wie ihn die KI nennt: im Wortlaut der Liste oder
+ * über ein Suchwort («Pinot Noir»). Passen mehrere Einträge mit verschiedenen Gläsern
+ * («Bordeaux»), ist der Name nicht eindeutig: `null`.
+ */
+export function entryByName(name: string | null | undefined): GlassEntry | null {
+  const wanted = normalizeTerm(name ?? "");
+  if (!wanted) return null;
+  const exact = RIEDEL_LIST.find((entry) => normalizeTerm(entry.label) === wanted);
+  if (exact) return exact;
+  const similar = RIEDEL_LIST.filter((entry) => keysOf(entry).includes(wanted));
+  return similar.length > 0 && similar.every((entry) => entry.glass === similar[0].glass) ? similar[0] : null;
+}
+
+/**
+ * Eine gemerkte Antwort der KI stützt sich auf einen Eintrag der Liste. Dann gilt dessen
+ * Glas – auch bei älteren Antworten, in denen Eintrag und Glas nicht zusammenpassten.
+ */
+export function alignRule<T extends GlassRule>(rule: T): T {
+  const entry = rule.source === "ki" ? entryByName(rule.matched_entry) : null;
+  return entry && entry.glass !== rule.glass ? { ...rule, glass: entry.glass } : rule;
+}
+
+/** Der Eintrag der Liste, der einer Regel vorgeht. `null`: Die Regel füllt eine Lücke und zählt. */
+export function listedInstead(rule: GlassRule): GlassEntry | null {
+  const wine: WineForGlass = { color: rule.color, sparkling: rule.sparkling, sweet: rule.sweet };
+  if (rule.key_type === "grape") wine.grapes = [rule.label];
+  else wine[rule.key_type] = rule.label;
+  return matchRiedelList(wine)?.entry ?? null;
+}
+
+/**
+ * Sucht eine Regel für die Hauptrebsorte, die Appellation oder die Region des Weins.
+ * Die Region zählt nur, wenn Rebsorte und Appellation fehlen: Für sich allein sagt sie
+ * wenig über das Glas («Toskana» reicht vom Sangiovese bis zum Merlot).
  * Anders als bei Riedels Liste muss die Angabe genau übereinstimmen. Wie dort gilt eine
  * Regel nur für ihre Farbe, getrennt nach Still- und Schaumwein und nach trocken und süss.
  */
@@ -659,11 +691,11 @@ export function findRule(
 ): GlassRule | null {
   const values: Record<GlassRule["key_type"], string | null | undefined> = {
     appellation: wine.appellation,
-    region: wine.region,
+    region: wine.appellation?.trim() || wine.grapes?.[0]?.trim() ? null : wine.region,
     grape: wine.grapes?.[0],
   };
 
-  for (const keyType of RULE_KEY_ORDER[source]) {
+  for (const keyType of RULE_KEY_ORDER) {
     const value = values[keyType];
     const key = value ? normalizeTerm(value) : "";
     if (!key) continue;
@@ -712,11 +744,6 @@ export function recommendGlass(
   wine: WineForGlass,
   rules: readonly GlassRule[] = [],
 ): GlassRecommendation {
-  const own = findRule(wine, rules, "manuell");
-  if (own) {
-    return { glass: own.glass, source: "eigene_regel", match: own.label, reason: null };
-  }
-
   const listed = matchRiedelList(wine);
   if (listed) {
     return {
@@ -725,6 +752,11 @@ export function recommendGlass(
       match: listed.entry.label,
       reason: null,
     };
+  }
+
+  const own = findRule(wine, rules, "manuell");
+  if (own) {
+    return { glass: own.glass, source: "eigene_regel", match: own.label, reason: null };
   }
 
   const learned = findRule(wine, rules, "ki");

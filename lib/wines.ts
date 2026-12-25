@@ -2,7 +2,7 @@ import "server-only";
 
 import { requireUser } from "@/lib/auth";
 import { sortCellar, type CellarWine } from "@/lib/cellar";
-import type { GlassRule, WineForGlass } from "@/lib/glasses";
+import { alignRule, type GlassRule, type WineForGlass } from "@/lib/glasses";
 import { isUuid } from "@/lib/ids";
 import type { Tables } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
@@ -103,7 +103,7 @@ export async function getGlassRules(): Promise<GlassRule[]> {
     .from("glass_rules")
     .select("key_type, key, label, color, sparkling, sweet, glass, source, matched_entry, reason");
   if (error) throw new Error("Die Glas-Regeln konnten nicht geladen werden.", { cause: error });
-  return data;
+  return data.map(alignRule);
 }
 
 export type WineGlassRow = WineForGlass & GlassFields & { id: string };

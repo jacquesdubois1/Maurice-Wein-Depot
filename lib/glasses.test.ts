@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
+  alignRule,
+  entryByName,
+  listedInstead,
   GLASS_KEYS,
   GLASS_NAMES,
   GLASS_SHORT_NAMES,
@@ -193,8 +196,8 @@ describe("Pflicht-Tests (SPEC §7)", () => {
       glass: "sauvignon_blanc",
       source: "standard",
     });
-    // Holz unbekannt zählt wie «ohne Holz».
-    expect(matchRiedelList(wine)).toBeNull();
+    // Holz unbekannt: Riedel nennt den Chardonnay nur bei einem Glas, also gilt dieses.
+    expect(recommendGlass(wine)).toMatchObject({ glass: "chardonnay", source: "riedel_liste" });
   });
 
   it("Bordeaux weiss → Riesling", () => {
@@ -389,7 +392,8 @@ describe("Pflicht-Tests (SPEC §7)", () => {
     expect(recommendGlass(wine)).toMatchObject({ glass: "chardonnay", source: "standard" });
   });
 
-  it("manuelle Regel schlägt Riedel-Liste", () => {
+  // In der ersten Fassung der SPEC umgekehrt; geändert auf Wunsch vom 25.12.2026.
+  it("Riedel-Liste schlägt manuelle Regel", () => {
     const wine: WineForGlass = {
       name: "Château Lynch-Bages",
       appellation: "Pauillac",
@@ -406,8 +410,8 @@ describe("Pflicht-Tests (SPEC §7)", () => {
 
     expect(recommendGlass(wine)).toMatchObject({ glass: "cabernet_merlot" });
     expect(recommendGlass(wine, [own])).toEqual({
-      glass: "syrah_shiraz",
-      source: "eigene_regel",
+      glass: "cabernet_merlot",
+      source: "riedel_liste",
       match: "Pauillac",
       reason: null,
     });
@@ -1048,12 +1052,12 @@ describe("matchRiedelList – Süsswein", () => {
 });
 
 describe("matchRiedelList – Holz", () => {
-  it("verlangt beim Chardonnay und beim Morillon den Ausbau im Eichenfass", () => {
+  it("schliesst Chardonnay und Morillon nur aus, wenn klar kein Eichenfass im Spiel war", () => {
     for (const grape of ["Chardonnay", "Morillon"]) {
       const wine: WineForGlass = { grapes: [grape], color: "weiss" };
       expect(glassOf({ ...wine, oaked: true }), grape).toBe("chardonnay");
       expect(matchRiedelList({ ...wine, oaked: false }), grape).toBeNull();
-      expect(matchRiedelList({ ...wine, oaked: null }), grape).toBeNull();
+      expect(glassOf({ ...wine, oaked: null }), grape).toBe("chardonnay");
     }
   });
 
@@ -1219,21 +1223,28 @@ describe("findRule", () => {
   it("findet eine Regel für die Appellation, die Region oder die Hauptrebsorte", () => {
     for (const [key_type, key] of [
       ["appellation", "valais"],
-      ["region", "wallis"],
       ["grape", "petite arvine"],
     ] as const) {
       const own = rule({ key_type, key, color: "weiss", glass: "riesling" });
       expect(findRule(arvine, [own], "manuell"), key_type).toBe(own);
     }
+    const byRegion = rule({ key_type: "region", key: "wallis", color: "weiss", glass: "riesling" });
+    expect(findRule({ region: "Wallis", color: "weiss" }, [byRegion], "manuell")).toBe(byRegion);
   });
 
-  it("nimmt die Appellation vor der Region und die Region vor der Rebsorte", () => {
+  it("nimmt die Region nur, wenn Rebsorte und Appellation fehlen", () => {
+    const byRegion = rule({ key_type: "region", key: "wallis", color: "weiss", glass: "riesling" });
+    expect(findRule(arvine, [byRegion], "manuell")).toBeNull();
+    expect(findRule({ ...arvine, appellation: null }, [byRegion], "manuell")).toBeNull();
+    expect(findRule({ ...arvine, grapes: [] }, [byRegion], "manuell")).toBeNull();
+    expect(findRule({ ...arvine, appellation: " ", grapes: [" "] }, [byRegion], "manuell")).toBe(byRegion);
+  });
+
+  it("nimmt die Hauptrebsorte vor der Appellation", () => {
     const byGrape = rule({ key_type: "grape", key: "petite arvine", color: "weiss", glass: "riesling" });
-    const byRegion = rule({ key_type: "region", key: "wallis", color: "weiss", glass: "chardonnay" });
     const byAppellation = rule({ key_type: "appellation", key: "valais", color: "weiss", glass: "sauvignon_blanc" });
-    expect(findRule(arvine, [byGrape, byRegion, byAppellation], "manuell")).toBe(byAppellation);
-    expect(findRule(arvine, [byGrape, byRegion], "manuell")).toBe(byRegion);
-    expect(findRule(arvine, [byGrape], "manuell")).toBe(byGrape);
+    expect(findRule(arvine, [byAppellation, byGrape], "manuell")).toBe(byGrape);
+    expect(findRule(arvine, [byAppellation], "manuell")).toBe(byAppellation);
   });
 
   it("gilt nur für die Hauptrebsorte", () => {
@@ -1285,13 +1296,6 @@ describe("findRule", () => {
     expect(findRule(arvine, [learned], "manuell")).toBeNull();
   });
 
-  it("eigene Regeln: die Appellation geht der Rebsorte vor", () => {
-    const wine: WineForGlass = { appellation: "Valais", grapes: ["Cornalin"], color: "rot" };
-    const byPlace = rule({ key_type: "appellation", key: "valais", glass: "pinot_noir" });
-    const byGrape = rule({ key_type: "grape", key: "cornalin", glass: "syrah_shiraz" });
-    expect(findRule(wine, [byGrape, byPlace], "manuell")).toBe(byPlace);
-  });
-
   it("gemerkte KI-Antworten: die Hauptrebsorte geht der Appellation vor", () => {
     const wine: WineForGlass = { appellation: "Valais", grapes: ["Cornalin"], color: "rot" };
     const byPlace = rule({ key_type: "appellation", key: "valais", glass: "pinot_noir", source: "ki" });
@@ -1329,17 +1333,21 @@ describe("recommendGlass – Reihenfolge", () => {
     reason: "Frische, aromatische Weissweine wie Albariño kommen im Riesling-Glas gut zur Geltung.",
   });
 
-  it("1. eigene Regel vor Riedels Liste", () => {
+  it("1. Riedels Liste vor einer eigenen Regel", () => {
     const own = rule({ key_type: "grape", key: "cabernet sauvignon", label: "Cabernet Sauvignon", glass: "pinot_noir" });
-    expect(recommendGlass(pauillac, [own])).toEqual({
-      glass: "pinot_noir",
-      source: "eigene_regel",
-      match: "Cabernet Sauvignon",
-      reason: null,
-    });
+    expect(recommendGlass(pauillac, [own])).toMatchObject({ glass: "cabernet_merlot", source: "riedel_liste" });
   });
 
-  it("2. Riedels Liste vor einer gemerkten KI-Regel", () => {
+  it("lässt sich von einer weiten Regel nicht aus der Liste drängen", () => {
+    // Eine einzige Korrektur für «Toskana» stellte früher jeden roten Toskaner um.
+    const wide = rule({ key_type: "region", key: "toskana", label: "Toskana", glass: "chardonnay" });
+    const tuscan = { region: "Toskana", color: "rot" } as const;
+    expect(recommendGlass({ ...tuscan, grapes: ["Sangiovese"] }, [wide]).glass).toBe("syrah_shiraz");
+    expect(recommendGlass({ ...tuscan, grapes: ["Merlot"] }, [wide]).glass).toBe("cabernet_merlot");
+    expect(recommendGlass({ ...tuscan, name: "Rosso" }, [wide]).source).toBe("eigene_regel");
+  });
+
+  it("Riedels Liste vor einer gemerkten KI-Regel", () => {
     const stale = rule({ key_type: "appellation", key: "pauillac", glass: "syrah_shiraz", source: "ki" });
     expect(recommendGlass(pauillac, [stale])).toEqual({
       glass: "cabernet_merlot",
@@ -1358,7 +1366,7 @@ describe("recommendGlass – Reihenfolge", () => {
     });
   });
 
-  it("eigene Regel vor der KI-Regel für denselben Wein", () => {
+  it("2. eigene Regel vor der KI-Regel für denselben Wein", () => {
     const own = rule({ key_type: "grape", key: "petite arvine", label: "Petite Arvine", color: "weiss", glass: "chardonnay" });
     expect(recommendGlass(arvine, [learned, own])).toMatchObject({
       glass: "chardonnay",
@@ -1405,14 +1413,45 @@ describe("recommendGlass – Reihenfolge", () => {
   });
 
   it("gibt nie «manuell» zurück – das ist die Wahl von Hand beim einzelnen Wein", () => {
-    const own = rule({ key_type: "appellation", key: "pauillac", glass: "riesling" });
+    const own = rule({ key_type: "grape", key: "petite arvine", color: "weiss", glass: "riesling" });
     const sources = [
-      recommendGlass(pauillac, [own]),
+      recommendGlass(arvine, [own]),
       recommendGlass(pauillac),
       recommendGlass(arvine, [learned]),
       recommendGlass(arvine),
     ].map((recommendation) => recommendation.source);
     expect(sources).toEqual(["eigene_regel", "riedel_liste", "ki", "standard"]);
+  });
+});
+
+describe("Antworten der KI und Riedels Liste", () => {
+  it("findet einen Eintrag im Wortlaut und über ein Suchwort", () => {
+    expect(entryByName("chardonnay (im Eichenfass gelagert)")?.glass).toBe("chardonnay");
+    expect(entryByName("Pinot Noir")?.label).toBe("Pinot Noir Alte Welt");
+    expect(entryByName("Shiraz")?.glass).toBe("syrah_shiraz");
+  });
+
+  it("nimmt keinen Eintrag, wenn der Name nicht eindeutig oder unbekannt ist", () => {
+    expect(entryByName("Bordeaux")).toBeNull();
+    expect(entryByName("Humagne Rouge")).toBeNull();
+    expect(entryByName("")).toBeNull();
+    expect(entryByName(null)).toBeNull();
+  });
+
+  it("stellt eine alte KI-Regel auf das Glas ihres Eintrags um", () => {
+    const wrong = rule({ key_type: "grape", key: "cornalin", glass: "riesling", source: "ki", matched_entry: "Syrah Alte Welt" });
+    expect(alignRule(wrong).glass).toBe("syrah_shiraz");
+    const own = rule({ key_type: "grape", key: "cornalin", glass: "riesling" });
+    expect(alignRule(own)).toBe(own);
+    const open = { ...wrong, matched_entry: null };
+    expect(alignRule(open)).toBe(open);
+  });
+
+  it("sagt, ob einer Regel ein Eintrag der Liste vorgeht", () => {
+    expect(listedInstead(rule({ key_type: "grape", key: "nebbiolo", label: "Nebbiolo", glass: "syrah_shiraz" }))?.glass).toBe("pinot_noir");
+    expect(listedInstead(rule({ key_type: "appellation", key: "pauillac", label: "Pauillac", glass: "riesling" }))?.label).toBe("Pauillac");
+    expect(listedInstead(rule({ key_type: "grape", key: "cornalin", label: "Cornalin", glass: "syrah_shiraz" }))).toBeNull();
+    expect(listedInstead(rule({ key_type: "region", key: "toskana", label: "Toskana", glass: "syrah_shiraz" }))).toBeNull();
   });
 });
 

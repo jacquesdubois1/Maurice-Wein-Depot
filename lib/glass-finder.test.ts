@@ -70,7 +70,13 @@ describe("Glas-Finder: freier Text (SPEC §8)", () => {
     expect(findGlasses(" s ")).toEqual([]);
   });
 
-  it("stellt eine eigene Regel voran und nennt ihre Farbe", () => {
+  it("nennt bei einem Wein auf Riedels Liste nur, was Riedel sagt", () => {
+    const own = rule({ key: "nebbiolo", label: "Nebbiolo", glass: "syrah_shiraz" });
+    expect(findGlasses("Nebbiolo", [own]).every((hit) => hit.source === "riedel_liste")).toBe(true);
+    expect(glassWithoutColor({ name: "Langhe", grapes: ["Nebbiolo"] }, [own])?.glass).toBe("pinot_noir");
+  });
+
+  it("zeigt eine eigene Regel, wo die Liste schweigt, und nennt ihre Farbe", () => {
     const hits = findGlasses("Humagne Rouge", [rule({ key: "humagne rouge", label: "Humagne Rouge", glass: "syrah_shiraz" })]);
     expect(hits).toEqual([
       { glass: "syrah_shiraz", source: "eigene_regel", match: "Humagne Rouge", color: "rot", reason: null },

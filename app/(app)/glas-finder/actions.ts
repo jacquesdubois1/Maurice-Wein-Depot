@@ -49,6 +49,8 @@ export async function findSimilarGlass(input: { query: string; color: string }):
 
     // Gemerkt wird unter dem Suchtext, wie die Antwort für eine Hauptrebsorte: Ein Wein
     // mit dieser Rebsorte bekommt beim Erfassen dasselbe Glas, ohne neue Frage an die KI.
+    // Nennt die KI keinen Eintrag von Riedels Liste, wird nichts gemerkt.
+    if (!hit.match) return { ok: true, hit };
     const rule: GlassRule = {
       key_type: "grape",
       key,
@@ -66,7 +68,7 @@ export async function findSimilarGlass(input: { query: string; color: string }):
     if (error) console.error("Antwort der KI nicht gemerkt:", error.message);
     else {
       stored = true;
-      await syncGlasses(supabase, withRule(rules, rule));
+      await syncGlasses(supabase, rules, withRule(rules, rule));
     }
   } catch (error) {
     unstable_rethrow(error);
@@ -128,7 +130,7 @@ export async function findGlassForLabel(input: { wine: unknown; color: string })
       if (error) console.error("Antwort der KI nicht gemerkt:", error.message);
       else {
         stored = true;
-        await syncGlasses(supabase, withRule(rules, rule));
+        await syncGlasses(supabase, rules, withRule(rules, rule));
       }
     }
   } catch (error) {

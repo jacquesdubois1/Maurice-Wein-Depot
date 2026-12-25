@@ -212,7 +212,7 @@ export async function saveWine(input: {
       // Der Wein selbst ist gespeichert. Scheitert das Nachführen der übrigen, wird es
       // beim nächsten Speichern einer Regel oder des betroffenen Weins nachgeholt.
       try {
-        await syncGlasses(supabase, withRule(rules, rule), { exceptWineId: savedId });
+        await syncGlasses(supabase, rules, withRule(rules, rule), { exceptWineId: savedId });
       } catch (error) {
         unstable_rethrow(error);
         console.error("Gläser nicht nachgeführt:", error);

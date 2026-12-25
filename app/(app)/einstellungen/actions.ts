@@ -122,20 +122,21 @@ export async function deleteLocation(id: string): Promise<SettingsResult> {
 }
 
 /**
- * Löscht eine Glas-Regel. Danach bekommen die Weine, die ihr Glas von dieser Regel
- * hatten, wieder die Empfehlung ohne sie (SPEC §7).
+ * Löscht eine Glas-Regel. Danach bekommen die Weine, für die sie zählte, wieder die
+ * Empfehlung ohne sie (SPEC §7).
  */
 export async function deleteGlassRule(id: string): Promise<SettingsResult> {
   try {
     await requireUser();
     if (!isUuid(id)) return { ok: false, message: LOCATION_MESSAGES.failed };
     const supabase = await createClient();
+    const before = await getGlassRuleRows();
     const { error } = await supabase.from("glass_rules").delete().eq("id", id);
     if (error) {
       console.error("Glas-Regel nicht gelöscht:", error.message);
       return { ok: false, message: LOCATION_MESSAGES.failed };
     }
-    await syncGlasses(supabase, await getGlassRuleRows());
+    await syncGlasses(supabase, before, before.filter((rule) => rule.id !== id));
   } catch (error) {
     unstable_rethrow(error);
     console.error("Glas-Regel nicht gelöscht:", error);

@@ -406,6 +406,9 @@ console.log("Einstellungen: Glas-Regeln");
   check("Eigene Regel zuerst, dann die gemerkte Antwort der KI",
     (await list.count()) === 2 && /Chasselas.*Weisswein → Riesling.*Deine Wahl/s.test(await list.nth(0).textContent()) && /Humagne Rouge.*Rotwein → Syrah \/ Shiraz.*Von der KI gemerkt/s.test(await list.nth(1).textContent()),
     (await list.allTextContents()).join(" | "));
+  check("Eine Regel, der Riedels Liste vorgeht, sagt es",
+    /Zählt nicht mehr\. Laut Riedel: Sauvignon Blanc/.test(await list.nth(0).textContent()) && !/Zählt nicht mehr/.test(await list.nth(1).textContent()),
+    (await list.allTextContents()).join(" | "));
   await card("Glas-Regeln").scrollIntoViewIfNeeded();
   await checkRules(page, "Einstellungen mit Glas-Regeln");
   await shot("p6-11-glas-regeln");
@@ -413,7 +416,16 @@ console.log("Einstellungen: Glas-Regeln");
   await answer(button("Ja, löschen"));
   check("Die Regel ist gelöscht", (await eventually(async () => (await list.count()) === 1)) && !(await rules()).some((rule) => rule.key === "chasselas"));
   const { data: after } = await db.from("wines").select("glass, glass_source").eq("id", wine.id).single();
-  check("Der Wein hat sein Glas nicht mehr von der gelöschten Regel", after.glass_source !== "eigene_regel", JSON.stringify(after));
+  check("Der Wein behält sein früher korrigiertes Glas", after.glass === "riesling", JSON.stringify(after));
+
+  await page.goto(`${BASE}/wein/${wine.id}/bearbeiten`);
+  check("Beim Bearbeiten bleibt es gesetzt, mit Riedels Empfehlung zum Vergleich", await shows(words("Deine Wahl, empfohlen wäre Sauvignon Blanc")));
+  await field("Notizen").fill("nur die Notiz geändert");
+  await button("Speichern").click();
+  await page.waitForURL((url) => !url.pathname.endsWith("/bearbeiten"));
+  const { data: saved } = await db.from("wines").select("glass, glass_source, notes").eq("id", wine.id).single();
+  check("Auch nach dem Speichern: Riesling, jetzt als Wahl von Hand", saved.glass === "riesling" && saved.glass_source === "manuell" && saved.notes === "nur die Notiz geändert", JSON.stringify(saved));
+  await openSettings();
 }
 
 // =======================================================================================

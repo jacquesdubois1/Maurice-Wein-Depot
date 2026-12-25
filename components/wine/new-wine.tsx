@@ -1,6 +1,7 @@
 import { getLocations } from "@/lib/locations";
 import { signPhotoUrls } from "@/lib/photo-store";
 import { wishToCellarValues } from "@/lib/wine-form";
+import { keptGlass } from "@/lib/wine-glass";
 import { getGlassRules } from "@/lib/wines";
 import { getWish } from "@/lib/wishlist";
 
@@ -33,7 +34,11 @@ export async function NewWine({
     <WineForm
       locations={locations.map(({ id, name }) => ({ id, name }))}
       rules={rules}
-      fromWish={wish ? { id: wish.id, values: wishToCellarValues(wish, locationIds) } : undefined}
+      fromWish={
+        wish
+          ? { id: wish.id, values: { ...wishToCellarValues(wish, locationIds), glass: keptGlass(wish, rules) } }
+          : undefined
+      }
       photoUrls={photoUrls}
     />
   );

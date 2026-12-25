@@ -1192,6 +1192,8 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
                       checked={values.rememberGlass}
                       onChange={(event) => set("rememberGlass", event.target.checked)}
                     />
+                  ) : manual && recommended.source === "riedel_liste" ? (
+                    <p className="mt-3 text-ink-muted">Gilt nur für diesen Wein. Für andere zählt Riedels Liste.</p>
                   ) : null}
                 </>
               ) : (

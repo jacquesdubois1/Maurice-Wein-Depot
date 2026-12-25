@@ -191,10 +191,10 @@ export function describeWine(wine: InfoFacts): string {
 
 // --- Glas --------------------------------------------------------------------
 
-export const GLASS_INSTRUCTIONS = `Du hilfst, für einen Wein das passende von sechs Weingläsern der Serie RIEDEL Performance zu wählen. Der Wein steht nicht auf Riedels Liste. Suche den Eintrag der Liste, der dem Wein in Stil, Körper, Säure und Tannin am ähnlichsten ist, und nimm dessen Glas.
+export const GLASS_INSTRUCTIONS = `Du hilfst, für einen Wein das passende von sechs Weingläsern der Serie RIEDEL Performance zu wählen. Der Wein steht nicht auf Riedels Liste. Suche den Eintrag der Liste, der dem Wein in Stil, Körper, Säure und Tannin am ähnlichsten ist, und nimm dessen Glas. Wähle nie ein anderes Glas als das, das in der Liste bei diesem Eintrag steht.
 
 Antworte so:
-- glass: einer der sechs Schlüssel ${GLASS_KEYS.join(", ")}.
+- glass: das Glas dieses Eintrags, einer der sechs Schlüssel ${GLASS_KEYS.join(", ")}.
 - matched_entry: der ähnlichste Eintrag der Liste, genau so geschrieben wie in der Liste.
 - reason: ein kurzer deutscher Satz, warum dieses Glas passt. Schweizer Schreibweise: «ss» statt Eszett.`;
 

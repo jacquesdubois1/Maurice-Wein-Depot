@@ -766,7 +766,8 @@ export function wishToCellarValues(wish: WishForForm, locationIds: readonly stri
 /**
  * Füllt das Formular mit einem gespeicherten Wein. Im Abschnitt «Bestand» stehen die Orte,
  * an denen Flaschen liegen oder zu denen etwas notiert ist. Ein von Hand gewähltes Glas
- * bleibt gewählt; alle anderen werden beim Speichern neu berechnet (SPEC §7).
+ * bleibt gewählt; alle anderen werden beim Speichern neu berechnet (SPEC §7). Kommt die
+ * Empfehlung heute zu einem anderen Glas, setzt `keptGlass` das gespeicherte ein.
  */
 export function wineToFormValues(
   wine: WineForForm,

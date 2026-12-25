@@ -667,23 +667,44 @@ check(
 console.log("— Glas von Hand und «merken» —");
 await openEdit();
 await button("Anderes Glas wählen").click();
+await choice("Syrah / Shiraz").click();
+check(
+  "Wein auf Riedels Liste: Die eigene Wahl gilt nur für ihn, «merken» gibt es nicht",
+  (await shows(words("Gilt nur für diesen Wein. Für andere zählt Riedels Liste."))) &&
+    (await words("Deine Wahl, empfohlen wäre Pinot Noir").isVisible()) &&
+    (await page.getByText(/^Für alle .* merken$/).count()) === 0,
+);
+await shot("p3-10-glas-nur-dieser-wein");
+await button("Abbrechen").click();
+await answer(button("Ja, verwerfen"));
+await heading().waitFor();
+// Ab hier mit einer Sorte, die nicht auf der Liste steht: Nur dafür gibt es Regeln.
+await db
+  .from("wines")
+  .update({ grapes: ["Cornalin"], appellation: null, glass: "cabernet_merlot", glass_source: "standard", glass_match: null })
+  .in("name", ["Riserva Prüfstein", "Langhe Nebbiolo"]);
+// Auch der Name zählt: «Langhe Nebbiolo» stünde weiterhin auf der Liste.
+await db.from("wines").update({ name: "Langhe Rosso" }).eq("name", "Langhe Nebbiolo");
+await page.reload();
+await openEdit();
+await button("Anderes Glas wählen").click();
 check(
   "Auswahl aus den sechs Gläsern",
   (await seen(page.locator("fieldset fieldset").filter({ hasText: "Welches Glas soll es sein?" })).getByRole("radio").count()) === 6,
 );
-check("Die Empfehlung ist markiert", await radio("Pinot Noir Empfehlung").isVisible());
+check("Die Empfehlung ist markiert", await radio("Cabernet / Merlot Empfehlung").isVisible());
 await choice("Syrah / Shiraz").click();
 check(
   "Eigene Wahl steht da, mit der Empfehlung zum Vergleich",
-  (await shows(words("RIEDEL Performance Syrah / Shiraz"))) && (await words("Deine Wahl, empfohlen wäre Pinot Noir").isVisible()),
+  (await shows(words("RIEDEL Performance Syrah / Shiraz"))) && (await words("Deine Wahl, empfohlen wäre Cabernet / Merlot").isVisible()),
 );
 check(
   "Frage «Für alle … merken?» mit Erklärung",
-  (await field("Für alle Nebbiolo merken").isVisible()) && (await words("Gilt für jeden Rotwein mit der Hauptsorte Nebbiolo").isVisible()),
+  (await field("Für alle Cornalin merken").isVisible()) && (await words("Gilt für jeden Rotwein mit der Hauptsorte Cornalin").isVisible()),
 );
 await checkRules(page, "Glas von Hand wählen");
 await shot("p3-11-glas-von-hand");
-await field("Für alle Nebbiolo merken").check();
+await field("Für alle Cornalin merken").check();
 await save();
 check("Wein zeigt die eigene Wahl", (await words("RIEDEL Performance Syrah / Shiraz").isVisible()) && (await words("Deine Wahl").isVisible()));
 {
@@ -691,20 +712,20 @@ check("Wein zeigt die eigene Wahl", (await words("RIEDEL Performance Syrah / Shi
   const rule = rules?.[0];
   check(
     "Die Regel ist gespeichert",
-    rules?.length === 1 && rule.key_type === "grape" && rule.key === "nebbiolo" && rule.glass === "syrah_shiraz" && rule.color === "rot" && rule.source === "manuell",
+    rules?.length === 1 && rule.key_type === "grape" && rule.key === "cornalin" && rule.glass === "syrah_shiraz" && rule.color === "rot" && rule.source === "manuell",
     JSON.stringify(rules),
   );
   const wine = await wineNamed("Riserva Prüfstein");
   check("Beim Wein steht die eigene Regel als Herkunft", wine.glass === "syrah_shiraz" && wine.glass_source === "eigene_regel");
-  const other = await wineNamed("Langhe Nebbiolo");
-  check("Der andere Nebbiolo wurde nachgeführt", other.glass === "syrah_shiraz" && other.glass_source === "eigene_regel", `${other.glass} ${other.glass_source}`);
+  const other = await wineNamed("Langhe Rosso");
+  check("Der andere Cornalin wurde nachgeführt", other.glass === "syrah_shiraz" && other.glass_source === "eigene_regel", `${other.glass} ${other.glass_source}`);
   const white = await wineNamed("Chablis");
   check("Andere Weine bleiben, wie sie sind", white.glass === "chardonnay" && white.glass_source === "riedel_liste");
 }
 await link("Zum Keller").click();
 await page.waitForURL(`${BASE}/`);
-await openWine("Langhe Nebbiolo 2021");
-check("Der andere Nebbiolo zeigt das neue Glas", await shows(words("Syrah / Shiraz")));
+await openWine("Langhe Rosso 2021");
+check("Der andere Cornalin zeigt das neue Glas", await shows(words("Syrah / Shiraz")));
 await link("Zum Keller").click();
 await page.waitForURL(`${BASE}/`);
 
@@ -714,9 +735,9 @@ await byHand(page);
 check("Neues Formular ist leer", (await field("Name des Weins").inputValue()) === "" && (await page.getByText(/Dein Entwurf/).count()) === 0);
 await field("Name des Weins").fill("Roero");
 await choice("Rot").click();
-await field("Rebsorten").fill("Nebbiolo");
+await field("Rebsorten").fill("Cornalin");
 check(
-  "Die gemerkte Wahl gilt sofort für den nächsten Nebbiolo",
+  "Die gemerkte Wahl gilt sofort für den nächsten Cornalin",
   (await shows(words("RIEDEL Performance Syrah / Shiraz"))) && (await words("Deine Wahl").isVisible()),
 );
 await page.reload();
@@ -746,7 +767,7 @@ await openEdit();
 check("Aus der Regel wird keine Wahl von Hand", (await words("Deine Wahl").isVisible()) && (await button("Anderes Glas wählen").isVisible()));
 await button("Anderes Glas wählen").click();
 await choice("Riesling").click();
-check("Ohne «merken» bleibt die Wahl bei diesem Wein", !(await field("Für alle Nebbiolo merken").isChecked()));
+check("Ohne «merken» bleibt die Wahl bei diesem Wein", !(await field("Für alle Cornalin merken").isChecked()));
 await save();
 {
   const wine = await wineNamed("Riserva Prüfstein");
@@ -887,7 +908,7 @@ await page.getByRole("main").getByRole("link", { name: "Zum Keller", exact: true
 await page.waitForURL(`${BASE}/`);
 check("Der Keller führt ihn nicht mehr", await eventually(async () => !(await cardTitles()).includes("Chablis 2022")));
 
-await openWine("Langhe Nebbiolo 2021");
+await openWine("Langhe Rosso 2021");
 await openEdit();
 await field("Notizen").fill("Kommt zu spät");
 await db.from("wines").delete().eq("id", langheId);

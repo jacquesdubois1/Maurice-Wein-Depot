@@ -178,12 +178,14 @@ In `lib/glasses.ts` jeden Eintrag als Objekt ablegen, nicht als nackten String:
 - `aliases`: nur echte Synonyme. Mindestens: Syrah, Shiraz → "Syrah Alte Welt" (auch für Neue Welt, das Glas heisst Syrah/Shiraz); Pinot Noir, Spätburgunder, Pinot Nero → Pinot-Noir-Einträge; Garnacha, Grenache; Tinto Fino, Tinta del País → Tempranillo; Fendant, Gutedel → Chasselas; Chardonnay mit `oaked` → Morillon-Eintrag gleichwertig. Rivaner und Müller-Thurgau **nicht** zusammenlegen, da Riedel sie verschiedenen Gläsern zuordnet.
 
 ### Reihenfolge beim Zuordnen
-1. **Eigene Regel** (`glass_rules`, `source = manuell`) für Appellation, Region oder Hauptrebsorte.
-2. **Riedel-Liste**, deterministisch:
+*Geändert am 25.12.2026: Riedels Liste gilt vor eigenen Regeln (vorher umgekehrt).*
+
+1. **Riedel-Liste**, deterministisch:
    - Normalisieren: Kleinschreibung, Akzente und Sonderzeichen entfernen (é→e, ğ→g, ı→i, ß→ss), "St." = "Saint", Bindestriche als Leerzeichen.
    - Zuerst `appellation`, dann `region`, dann `grapes` (Hauptsorte zuerst), dann `name`.
    - Farb-Sperre anwenden. Innerhalb einer Stufe gewinnt der längste Treffer ("Vino Nobile di Montepulciano" vor "Montepulciano").
    - Der generische Eintrag "Rosé" greift für jeden Rosé ohne genaueren Treffer.
+2. **Eigene Regel** (`glass_rules`, `source = manuell`) für Hauptrebsorte, Appellation oder Region. Nur für Weine, die nicht auf der Liste stehen.
 3. **Gemerkte KI-Regel** (`glass_rules`, `source = ki`).
 4. **KI-Abfrage** (Text, kein Bild): Weindaten und die komplette Liste mitgeben. Antwort strikt als JSON `{ glass, matched_entry, reason }`, nur die 6 Keys erlaubt, `reason` ein kurzer deutscher Satz. Ergebnis als KI-Regel für Appellation bzw. Hauptrebsorte speichern, damit dieselbe Sorte immer dasselbe Glas bekommt.
 5. **Standard** ohne KI (Fehler, Limit): rot → `cabernet_merlot`; weiss → `sauvignon_blanc`, mit `oaked` → `chardonnay`; rosé → `riesling`; Schaumwein → `chardonnay`.
@@ -195,12 +197,12 @@ Riedels Liste hat Lücken: weisser Champagner und Prosecco, Portwein, Pinot Gris
 - `ki`: "Nicht auf Riedels Liste. Am ähnlichsten: …" plus Begründung
 - `standard`: "Standard-Empfehlung"
 
-**Glas von Hand ändern:** Auswahl aus den 6 Gläsern. Danach fragen: "Für alle <Hauptrebsorte bzw. Appellation> merken?" Bei Ja als manuelle Regel speichern.
+**Glas von Hand ändern:** Auswahl aus den 6 Gläsern. Die Wahl gilt für diesen Wein. Steht er nicht auf Riedels Liste, zusätzlich fragen: "Für alle <Hauptrebsorte bzw. Appellation> merken?" Bei Ja als manuelle Regel speichern.
 
 Bei Bearbeitung eines Weins das Glas neu berechnen, ausser `glass_source = manuell`.
 
 ### Pflicht-Tests (Vitest)
-Pauillac → Cabernet/Merlot · Barolo → Pinot Noir · Vino Nobile di Montepulciano → Syrah · Montepulciano d'Abruzzo → Cabernet/Merlot · Brunello → Cabernet/Merlot, Chianti (Sangiovese) → Syrah · Chablis → Chardonnay · Chardonnay mit Holz → Chardonnay, ohne Holz → kein Listen-Treffer · Bordeaux weiss → Riesling · Fendant → Sauvignon Blanc · Rioja rot → Syrah, Rioja weiss → kein Listen-Treffer · Hermitage weiss → Syrah · Shiraz aus Australien → Syrah · Spätburgunder → Pinot Noir · Rivaner → Riesling, Müller-Thurgau → Sauvignon Blanc · Côtes du Rhône Rosé → Riesling, beliebiger Rosé → Riesling · Sauternes-artig: Barsac → Sauvignon Blanc · Champagner weiss → kein Listen-Treffer · manuelle Regel schlägt Riedel-Liste.
+Pauillac → Cabernet/Merlot · Barolo → Pinot Noir · Vino Nobile di Montepulciano → Syrah · Montepulciano d'Abruzzo → Cabernet/Merlot · Brunello → Cabernet/Merlot, Chianti (Sangiovese) → Syrah · Chablis → Chardonnay · Chardonnay mit Holz → Chardonnay, ohne Holz → kein Listen-Treffer · Bordeaux weiss → Riesling · Fendant → Sauvignon Blanc · Rioja rot → Syrah, Rioja weiss → kein Listen-Treffer · Hermitage weiss → Syrah · Shiraz aus Australien → Syrah · Spätburgunder → Pinot Noir · Rivaner → Riesling, Müller-Thurgau → Sauvignon Blanc · Côtes du Rhône Rosé → Riesling, beliebiger Rosé → Riesling · Sauternes-artig: Barsac → Sauvignon Blanc · Champagner weiss → kein Listen-Treffer · Riedel-Liste schlägt manuelle Regel.
 
 ## 8. Screens
 

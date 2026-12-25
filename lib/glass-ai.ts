@@ -4,7 +4,7 @@
 
 import {
   GLASS_KEYS,
-  RIEDEL_LIST,
+  entryByName,
   normalizeTerm,
   type GlassKey,
   type GlassRule,
@@ -24,19 +24,19 @@ const MAX_REASON = 300;
 /**
  * Prüft die Antwort der KI. Das Glas muss eines der sechs sein, sonst gilt die Antwort
  * nicht. Der genannte Eintrag zählt nur, wenn es ihn auf Riedels Liste wirklich gibt –
- * angezeigt wird dann der Wortlaut der Liste, nicht der der KI.
+ * angezeigt wird dann der Wortlaut der Liste, nicht der der KI. Und dann gilt auch das
+ * Glas, das Riedel für diesen Eintrag nennt, selbst wenn die KI ein anderes angibt.
  */
 export function readGlassAnswer(raw: unknown): GlassAnswer | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { glass, matched_entry: matched, reason } = raw as Record<string, unknown>;
   if (!GLASS_KEYS.includes(glass as GlassKey)) return null;
 
-  const wanted = typeof matched === "string" ? normalizeTerm(matched) : "";
-  const entry = wanted ? RIEDEL_LIST.find((item) => normalizeTerm(item.label) === wanted) : undefined;
+  const entry = typeof matched === "string" ? entryByName(matched) : null;
   const sentence = typeof reason === "string" ? reason.replace(/\s+/g, " ").trim().slice(0, MAX_REASON) : "";
 
   return {
-    glass: glass as GlassKey,
+    glass: entry?.glass ?? (glass as GlassKey),
     matchedEntry: entry?.label ?? null,
     reason: sentence || null,
   };
@@ -71,9 +71,12 @@ export function aiRuleTarget(wine: WineForGlass): RuleTarget | null {
   return null;
 }
 
-/** Die Regel, unter der die Antwort der KI gemerkt wird – oder `null`, wenn es nichts zu merken gibt. */
+/**
+ * Die Regel, unter der die Antwort der KI gemerkt wird – oder `null`, wenn es nichts zu
+ * merken gibt. Eine Antwort ohne Eintrag von Riedels Liste gilt nur für diesen einen Wein.
+ */
 export function aiRule(wine: WineForGlass, answer: GlassAnswer): GlassRule | null {
-  const target = aiRuleTarget(wine);
+  const target = answer.matchedEntry ? aiRuleTarget(wine) : null;
   if (!target) return null;
   return {
     ...target,

@@ -333,8 +333,8 @@ der SPEC unter seinem Wortlaut.
 - **Riedels Liste gilt, wie sie ist** (181 Einträge). Der Test vergleicht sie Eintrag für Eintrag mit
   `docs/SPEC.md`. Ergänzt werden dürfen Synonyme und Bedingungen, nie das Glas eines Eintrags.
 - **Aufruf:** `recommendGlass(wein, regeln)` gibt `{ glass, source, match, reason }` zurück – die
-  Werte für `glass`, `glass_source`, `glass_match`, `glass_reason`. Reihenfolge: eigene Regel,
-  Riedels Liste, gemerkte KI-Regel, Standard. Kommt `standard` zurück, steht der Wein nirgends;
+  Werte für `glass`, `glass_source`, `glass_match`, `glass_reason`. Reihenfolge: **Riedels Liste**,
+  eigene Regel, gemerkte KI-Regel, Standard. Kommt `standard` zurück, steht der Wein nirgends;
   dann fragt `saveWine` beim Speichern die KI (siehe unten «Glas von der KI»). `manuell` setzt nur die Oberfläche (Wahl von Hand beim
   einzelnen Wein); solche Weine werden nicht neu berechnet. Den Satz zur Herkunft der Empfehlung
   liefert `describeGlassSource()`, die Namen der Gläser `GLASS_NAMES`.
@@ -345,8 +345,18 @@ der SPEC unter seinem Wortlaut.
   `normalizeTerm()`. Der längste Treffer gewinnt, und ein Wort zählt immer zum längsten Begriff der
   Liste, in dem es steht: Weisser Crozes-Hermitage ist kein «Hermitage (weiss)».
 - **Vier Sperren pro Eintrag:** Farbe (`colors`), Schaumwein (`sparkling`), Süsswein (`sweet`),
-  Holz (`oaked`). Ohne Angabe gilt ein Eintrag für stillen, trockenen Wein. Holz unbekannt zählt
-  wie «ohne Holz».
+  Holz (`oaked`). Ohne Angabe gilt ein Eintrag für stillen, trockenen Wein. «Im Eichenfass
+  gelagert» passt auch, wenn über das Holz nichts bekannt ist: Riedel nennt den Chardonnay nur bei
+  einem Glas. Nur ein klares «nein» schliesst den Eintrag aus.
+- **Regeln füllen Lücken** (Wunsch vom 25.12.2026: «Sie sollen basierend auf der Riedel-Empfehlung
+  sein»). Vorher ging eine eigene Regel vor, und eine einzige Korrektur für «Toskana» stellte jeden
+  roten Toskaner um. Jetzt gilt: Steht ein Wein auf der Liste, ändert keine Regel sein Glas, und
+  «Für alle … merken» wird nicht angeboten. Eine Wahl von Hand beim einzelnen Wein gilt immer.
+- **Ein gespeicherter Wein wechselt sein Glas nicht von selbst.** `glassChanges(weine, vorher,
+  nachher)` fasst nur Weine an, für die eine Regeländerung etwas ausmacht; eine neue KI-Antwort
+  ersetzt keine gespeicherte. Kommt die Empfehlung beim Öffnen zu einem anderen Glas als dem
+  gespeicherten, setzt `keptGlass` das gespeicherte als Wahl von Hand ins Formular. Auf der
+  Merkliste bleibt es beim Bearbeiten ebenso.
 
 Entscheide, die über den Wortlaut der SPEC hinausgehen (21.12.2026, dem Auftraggeber gemeldet):
 
@@ -374,8 +384,9 @@ Entscheide, die über den Wortlaut der SPEC hinausgehen (21.12.2026, dem Auftrag
   «Burgunder» für Weisswein (Weisser und Grauer Burgunder sind Rebsorten).
 - **Montepulciano** ist bei Riedel die Rebsorte. «Rosso di Montepulciano» und «Vin Santo di
   Montepulciano» (Stadt in der Toskana) sind über `exclude` ausgenommen.
-- **Regeln** (`findRule`): Die Appellation, die Region oder die Hauptrebsorte muss genau
-  übereinstimmen (nach `normalizeTerm()`), und die Regel gilt nur für dieselbe Farbe, getrennt nach
+- **Regeln** (`findRule`): Die Hauptrebsorte, die Appellation oder die Region muss (in dieser
+  Reihenfolge) genau übereinstimmen; die Region zählt nur, wenn Rebsorte und Appellation fehlen
+  (nach `normalizeTerm()`), und die Regel gilt nur für dieselbe Farbe, getrennt nach
   Still- und Schaumwein und nach trocken und süss. Schlüssel in `glass_rules.key` mit
   `normalizeTerm()` bilden.
 
@@ -387,15 +398,15 @@ Entscheide, die über den Wortlaut der SPEC hinausgehen (21.12.2026, dem Auftrag
   Abfrage (Störung, Limit, kein Schlüssel), wird mit dem Standard-Glas gespeichert – nie blockieren.
 - **Gemerkt wird für die Hauptrebsorte, sonst für die Appellation, nie für die Region allein**
   (`aiRuleTarget`). Grund: weite Appellationen («Valais» reicht von Fendant bis Cornalin).
-  Gesucht werden KI-Regeln darum in der Reihenfolge Rebsorte, Appellation, Region; eigene Regeln
-  weiterhin Appellation, Region, Rebsorte (`RULE_KEY_ORDER`).
+  Eine Antwort ohne Eintrag von Riedels Liste wird nicht gemerkt; sie gilt nur für diesen Wein.
 - Ohne Rebsorte und Appellation lässt sich nichts merken. Damit so ein Wein beim Bearbeiten nicht
   auf den Standard zurückfällt und nicht nochmals gefragt wird, gilt seine gespeicherte Antwort
   weiter, solange sich an den Angaben fürs Glas nichts geändert hat (`sameGlassInput`,
   `recommendWithKnown`).
 - Die Antwort der KI wird geprüft wie eine Eingabe: nur die sechs Glas-Schlüssel; `matched_entry`
   zählt nur, wenn es den Eintrag auf Riedels Liste gibt, und wird dann im Wortlaut der Liste
-  angezeigt (`readGlassAnswer`). Ob Eintrag und Glas zusammenpassen, wird nicht erzwungen.
+  angezeigt (`readGlassAnswer`). **Es gilt immer das Glas, das Riedel für diesen Eintrag nennt**,
+  auch wenn die KI ein anderes angibt; `alignRule` zieht beim Lesen ältere Regeln nach.
 
 **Ohne Farbe** (Phase 5/6, `lib/glass-finder.ts`): Auf der Merkliste darf die Farbe fehlen, und der
 Glas-Finder bekommt nur freien Text. Dann wird dieselbe Logik für jede Farbe (und jede Art Wein)
@@ -470,11 +481,11 @@ Einstellungen, Export».
 - **Glas im Formular:** Die Empfehlung rechnet der Browser beim Tippen (`recommendGlass`), die
   Server Action beim Speichern noch einmal (`resolveGlass` in `lib/wine-glass.ts`). «Anderes Glas
   wählen» zeigt die sechs Gläser; wer das empfohlene wählt, hat nichts von Hand gewählt. Dazu
-  «Für alle … merken» (`ruleTarget`): Gilt schon eine eigene Regel, wird sie geändert; sonst bei
+  «Für alle … merken» (`ruleTarget`), nur wenn der Wein nicht auf Riedels Liste steht: Gilt schon eine eigene Regel, wird sie geändert; sonst bei
   einer einzigen Rebsorte die Rebsorte, bei einem Verschnitt die Appellation, ohne Appellation die
   Hauptsorte, ohne Rebsorten die Region. Nach dem Merken werden die anderen Weine nachgeführt
   (`glassChanges`), ausser denen mit `glass_source = manuell`.
-- **Holz** ist ein Kästchen: angekreuzt heisst ja, leer heisst unbekannt (zählt wie «ohne Holz»).
+- **Holz** ist ein Kästchen: angekreuzt heisst ja, leer heisst unbekannt.
 - **Kein Glasumriss neben der Empfehlung**, solange die Formen nicht mit den echten Gläsern
   verglichen sind: Das Glas steht als Text da (`glass-name.tsx`; der Kurzname bricht nicht um).
 - **Wein, den es nicht gibt:** gewöhnliche Ansicht `wine-gone.tsx` («Diesen Wein gibt es nicht
@@ -640,7 +651,7 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
   «Ändern» während des Tippens zum Knopf «Namen speichern» um, und ein Tipp speichert sofort
   (im Prüflauf gefunden).
 - **Glas-Regeln:** eigene Regeln und die gemerkten Antworten der KI, je mit «Regel löschen» und
-  Rückfrage. Danach führt `syncGlasses` die Weine nach.
+  Rückfrage. Geht einer Regel Riedels Liste vor (`listedInstead`), steht «Zählt nicht mehr» dabei. Danach führt `syncGlasses` die Weine nach.
 - **CSV-Export** (`lib/csv.ts`, `app/api/export/keller` und `…/merkliste`): Strichpunkt, CRLF und
   BOM für Excel in der Schweiz; im Keller eine Spalte «Bestand <Ort>» pro Lagerort, das Total und
   – falls vermerkt – «Platz <Ort>». Zellen, die wie eine Formel beginnen (`=`, `+`, `-`, `@`),

@@ -2,6 +2,7 @@ import { Page } from "@/components/ui/page";
 import { getLocations } from "@/lib/locations";
 import { signPhotoUrls } from "@/lib/photo-store";
 import { wineToFormValues, type StockBaseline } from "@/lib/wine-form";
+import { keptGlass } from "@/lib/wine-glass";
 import { getGlassRules, getWine } from "@/lib/wines";
 
 import { WineForm } from "./wine-form";
@@ -50,12 +51,14 @@ export async function EditWine({ params }: { params: Promise<{ id: string }> }) 
         }
       : null;
 
+  const values = { ...wineToFormValues(wine, baseline), glass: keptGlass(wine, rules) };
+
   return (
     <Page title="Wein bearbeiten">
       <WineForm
         locations={locations.map(({ id: locationId, name }) => ({ id: locationId, name }))}
         rules={rules}
-        editing={{ id: wine.id, values: wineToFormValues(wine, baseline), baseline, aiGlass }}
+        editing={{ id: wine.id, values, baseline, aiGlass }}
         photoUrls={photoUrls}
       />
     </Page>

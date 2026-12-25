@@ -90,8 +90,8 @@ export function rememberedAnswer(query: string, color: WineColor, rules: readonl
 /**
  * Sucht zu einem frei getippten Text (Rebsorte, Region, Appellation oder Name eines
  * Weins) die passenden Gläser. Mehrere Treffer gibt es, wenn die Antwort von der Art des
- * Weins abhängt: «Bordeaux» ist rot ein anderes Glas als weiss. Reihenfolge wie beim
- * Erfassen: eigene Regeln, Riedels Liste, gemerkte Antworten der KI.
+ * Weins abhängt: «Bordeaux» ist rot ein anderes Glas als weiss. Wie beim Erfassen gilt
+ * Riedels Liste zuerst; eigene Regeln und gemerkte Antworten der KI zählen nur, wo sie schweigt.
  */
 export function findGlasses(query: string, rules: readonly GlassRule[] = []): FinderHit[] {
   const key = normalizeTerm(query);
@@ -118,8 +118,6 @@ export function findGlasses(query: string, rules: readonly GlassRule[] = []): Fi
     }
   };
 
-  ruleHits("manuell");
-
   // Alte und Neue Welt unterscheidet Riedel nur beim Pinot Noir; ohne Land gilt die Alte.
   for (const country of [null, "USA"]) {
     for (const color of COLORS) {
@@ -131,8 +129,10 @@ export function findGlasses(query: string, rules: readonly GlassRule[] = []): Fi
     }
   }
 
-  // Wie beim Erfassen: Eine gemerkte Antwort der KI zählt nur, wo Riedels Liste schweigt.
-  if (!hits.some((hit) => hit.source === "riedel_liste")) ruleHits("ki");
+  if (hits.length === 0) {
+    ruleHits("manuell");
+    ruleHits("ki");
+  }
 
   return hits;
 }
@@ -149,14 +149,16 @@ export function glassWithoutColor(
   const found: GlassRecommendation[] = [];
   for (const color of COLORS) {
     const candidate = { ...wine, color };
+    const listed = matchRiedelList(candidate);
+    if (listed) {
+      if (listed.via !== "fallback") {
+        found.push({ glass: listed.entry.glass, source: "riedel_liste", match: listed.entry.label, reason: null });
+      }
+      continue;
+    }
     const own = findRule(candidate, rules, "manuell");
     if (own) {
       found.push({ glass: own.glass, source: "eigene_regel", match: own.label, reason: null });
-      continue;
-    }
-    const listed = matchRiedelList(candidate);
-    if (listed && listed.via !== "fallback") {
-      found.push({ glass: listed.entry.glass, source: "riedel_liste", match: listed.entry.label, reason: null });
       continue;
     }
     const learned = findRule(candidate, rules, "ki");

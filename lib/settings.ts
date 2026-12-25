@@ -1,7 +1,7 @@
 import "server-only";
 
 import { requireUser } from "@/lib/auth";
-import type { GlassRule } from "@/lib/glasses";
+import { alignRule, type GlassRule } from "@/lib/glasses";
 import { getLocations } from "@/lib/locations";
 import { createClient } from "@/lib/supabase/server";
 
@@ -47,7 +47,7 @@ export async function getGlassRuleRows(): Promise<GlassRuleRow[]> {
     .select("id, key_type, key, label, color, sparkling, sweet, glass, source, matched_entry, reason");
   if (error) throw new Error("Die Glas-Regeln konnten nicht geladen werden.", { cause: error });
   const compare = new Intl.Collator("de").compare;
-  return data.sort(
+  return data.map(alignRule).sort(
     (a, b) => Number(a.source === "ki") - Number(b.source === "ki") || compare(a.label, b.label) || compare(a.color, b.color),
   );
 }

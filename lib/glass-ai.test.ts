@@ -30,6 +30,17 @@ describe("Antwort der KI zum Glas", () => {
     );
   });
 
+  it("nimmt das Glas, das Riedel für den Eintrag nennt, auch wenn die KI ein anderes angibt", () => {
+    expect(readGlassAnswer({ glass: "cabernet_merlot", matched_entry: "Sangiovese", reason: "Passt." })).toMatchObject({
+      glass: "syrah_shiraz",
+      matchedEntry: "Sangiovese",
+    });
+  });
+
+  it("merkt eine Antwort ohne Eintrag der Liste nicht für andere Weine", () => {
+    expect(aiRule(cornalin, { glass: "syrah_shiraz", matchedEntry: null, reason: "Passt." })).toBeNull();
+  });
+
   it("lässt einen Eintrag weg, den es auf Riedels Liste nicht gibt", () => {
     expect(readGlassAnswer({ glass: "syrah_shiraz", matched_entry: "Cornalin du Valais", reason: "Passt." })).toEqual({
       glass: "syrah_shiraz",

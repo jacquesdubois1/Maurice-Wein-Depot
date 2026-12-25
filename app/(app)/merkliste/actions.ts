@@ -70,23 +70,28 @@ export async function saveWish(input: {
       previous = data;
     }
 
+    // Das gespeicherte Glas bleibt, solange sich am Wein nichts geändert hat, wovon es
+    // abhängt. Eine Wahl von Hand (aus dem Keller mitgenommen) bleibt, bis die Farbe wechselt.
+    const kept: GlassFields | null =
+      previous?.glass && previous.glass_source && previous.glass_source !== "standard" && previous.color &&
+      previous.color === wish.color &&
+      (previous.glass_source === "manuell" ||
+        sameGlassInput({ ...previous, color: previous.color }, { ...wish, color: wish.color }))
+        ? {
+            glass: previous.glass,
+            glass_source: previous.glass_source,
+            glass_match: previous.glass_match,
+            glass_reason: previous.glass_reason,
+          }
+        : null;
+
     let fields: WishGlass = NO_GLASS;
     let rule: GlassRule | null = null;
-    if (wish.color) {
+    if (kept) {
+      fields = kept;
+    } else if (wish.color) {
       const wine = { ...wish, color: wish.color };
-      // Eine gespeicherte Antwort der KI gilt weiter, solange sich am Wein nichts geändert
-      // hat, wovon das Glas abhängt.
-      const known: GlassFields | null =
-        previous?.glass && previous.glass_source === "ki" && previous.color &&
-        sameGlassInput({ ...previous, color: previous.color }, wine)
-          ? {
-              glass: previous.glass,
-              glass_source: "ki",
-              glass_match: previous.glass_match,
-              glass_reason: previous.glass_reason,
-            }
-          : null;
-      fields = resolveGlass(wine, { glass: "", remember: false }, rules, known).fields;
+      fields = resolveGlass(wine, { glass: "", remember: false }, rules).fields;
       if (fields.glass_source === "standard") {
         const answer = await chooseGlass({
           producer: wine.producer,
@@ -154,7 +159,7 @@ export async function saveWish(input: {
 
     if (rule) {
       try {
-        await syncGlasses(supabase, withRule(rules, rule), { exceptWishId: savedId });
+        await syncGlasses(supabase, rules, withRule(rules, rule), { exceptWishId: savedId });
       } catch (error) {
         unstable_rethrow(error);
         console.error("Gläser nicht nachgeführt:", error);

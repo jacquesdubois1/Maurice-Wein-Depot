@@ -4,6 +4,7 @@
 
 import {
   findRule,
+  matchRiedelList,
   normalizeTerm,
   recommendGlass,
   type GlassKey,
@@ -31,12 +32,17 @@ export type RuleTarget = Pick<GlassRule, "key_type" | "key" | "label">;
 /**
  * Wofür sich eine Wahl von Hand merken lässt («Für alle … merken?»).
  *
+ * Steht der Wein auf Riedels Liste: nichts. Die Wahl gilt dann nur für diesen Wein, für
+ * die anderen zählt die Liste.
+ *
  * Gilt für diesen Wein schon eine eigene Regel, wird genau diese geändert. Sonst:
  * bei einer einzigen Rebsorte die Rebsorte; bei einem Verschnitt die Appellation, weil
  * dort die Hauptsorte wenig über den Wein sagt (Pauillac, Châteauneuf-du-Pape); ohne
  * Appellation die Hauptsorte, ohne Rebsorten die Region. Ohne all das: nichts zu merken.
  */
 export function ruleTarget(wine: WineForGlass, rules: readonly GlassRule[] = []): RuleTarget | null {
+  if (matchRiedelList(wine)) return null;
+
   const own = findRule(wine, rules, "manuell");
   if (own) return { key_type: own.key_type, key: own.key, label: own.label };
 
@@ -68,12 +74,36 @@ const SCOPE_FIELD: Record<RuleTarget["key_type"], string> = {
 
 /**
  * Für welche Weine eine gemerkte Wahl gilt, in einem Satz: «Gilt für jeden Rotwein mit
- * der Hauptsorte Nebbiolo». Eine Regel gilt nur für dieselbe Farbe, getrennt nach
- * Still- und Schaumwein und nach trocken und süss.
+ * der Hauptsorte Cornalin». Eine Regel gilt nur für dieselbe Farbe, getrennt nach
+ * Still- und Schaumwein und nach trocken und süss, und nur wo Riedels Liste schweigt.
  */
 export function describeRuleScope(target: RuleTarget, wine: WineForGlass): string {
   const kind = SCOPE_WINE[wine.color][(wine.sparkling ? 1 : 0) + (wine.sweet ? 2 : 0)];
-  return `Gilt für jeden ${kind} mit ${SCOPE_FIELD[target.key_type]} ${target.label}`;
+  const scope = `Gilt für jeden ${kind} mit ${SCOPE_FIELD[target.key_type]} ${target.label}`;
+  return target.key_type === "region" ? `${scope}, bei dem keine Rebsorte steht` : scope;
+}
+
+/**
+ * Das Glas, das im Formular als Wahl von Hand gesetzt wird, wenn ein gespeicherter Wein
+ * geöffnet wird. Leer: Die Empfehlung kommt zum selben Glas. Kommt sie heute zu einem
+ * anderen (etwa weil das Glas von einer eigenen Regel stammt und Riedels Liste jetzt
+ * vorgeht), bleibt das gespeicherte: Ein Wein wechselt sein Glas nicht von selbst.
+ */
+export function keptGlass(
+  wine: Omit<WineForGlass, "color"> & {
+    color: WineColor | null;
+    glass: GlassKey | null;
+    glass_source: GlassSource | null;
+  },
+  rules: readonly GlassRule[],
+): GlassKey | "" {
+  if (!wine.glass || !wine.glass_source || wine.glass_source === "standard") return "";
+  if (wine.glass_source === "manuell") return wine.glass;
+  if (!wine.color) return "";
+  const next = recommendGlass({ ...wine, color: wine.color }, rules);
+  // Eine Antwort der KI gilt ohnehin weiter (`recommendWithKnown`).
+  if (next.source === "standard" && wine.glass_source === "ki") return "";
+  return next.glass === wine.glass ? "" : wine.glass;
 }
 
 /** Wählt das Formular wirklich ein anderes Glas als die Empfehlung? */
@@ -167,20 +197,26 @@ export function withRule(rules: readonly GlassRule[], rule: GlassRule): GlassRul
   return [...rules.filter((existing) => !sameRuleKey(existing, rule)), rule];
 }
 
+const sameRecommendation = (a: GlassRecommendation, b: GlassRecommendation) =>
+  a.glass === b.glass && a.source === b.source && a.match === b.match && a.reason === b.reason;
+
 /**
- * Welche Weine nach einer geänderten Regel ein anderes Glas bekommen. Weine mit einer
- * Wahl von Hand bleiben, wie sie sind (SPEC §7). Eine gespeicherte Antwort der KI wird
- * nicht durch den blossen Standard ersetzt.
+ * Welche Weine ein anderes Glas bekommen, wenn sich die Regeln von `before` zu `after`
+ * ändern. Angefasst werden nur Weine, für die gerade diese Änderung etwas ausmacht.
+ * Weine mit einer Wahl von Hand bleiben, wie sie sind (SPEC §7). Eine gespeicherte Antwort
+ * der KI wird weder durch den blossen Standard noch durch eine neue Antwort ersetzt.
  */
 export function glassChanges<T extends WineForGlass & GlassFields & { id: string }>(
   wines: readonly T[],
-  rules: readonly GlassRule[],
+  before: readonly GlassRule[],
+  after: readonly GlassRule[],
 ): { id: string; fields: GlassFields }[] {
   const changes: { id: string; fields: GlassFields }[] = [];
   for (const wine of wines) {
     if (wine.glass_source === "manuell") continue;
-    const next = recommendGlass(wine, rules);
-    if (next.source === "standard" && wine.glass_source === "ki") continue;
+    const next = recommendGlass(wine, after);
+    if (sameRecommendation(recommendGlass(wine, before), next)) continue;
+    if (wine.glass_source === "ki" && (next.source === "standard" || next.source === "ki")) continue;
     if (
       next.glass === wine.glass &&
       next.source === wine.glass_source &&

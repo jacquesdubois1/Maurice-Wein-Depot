@@ -16,18 +16,20 @@ const WISH_COLUMNS =
   "id, name, appellation, region, country, grapes, color, sparkling, sweet, oaked, glass, glass_source, glass_match, glass_reason";
 
 /**
- * Führt die Gläser nach. `rules`: die Regeln, wie sie jetzt gelten. `exceptWineId`: der
- * Wein, der eben mit seinem Glas gespeichert wurde. Scheitert etwas, steht es im
- * Server-Log; nachgeholt wird es beim nächsten Speichern einer Regel oder des Weins.
+ * Führt die Gläser nach. `before` und `after`: die Regeln vor und nach der Änderung –
+ * angefasst werden nur Weine, für die sie etwas ausmacht. `exceptWineId`: der Wein, der
+ * eben mit seinem Glas gespeichert wurde. Scheitert etwas, steht es im Server-Log; der
+ * betroffene Wein behält dann sein bisheriges Glas.
  */
 export async function syncGlasses(
   supabase: Supabase,
-  rules: readonly GlassRule[],
+  before: readonly GlassRule[],
+  after: readonly GlassRule[],
   options: { exceptWineId?: string; exceptWishId?: string } = {},
 ): Promise<void> {
   const wines = (await getWinesForGlass()).filter((wine) => wine.id !== options.exceptWineId);
   const wineResults = await Promise.all(
-    glassChanges(wines, rules).map((change) => supabase.from("wines").update(change.fields).eq("id", change.id)),
+    glassChanges(wines, before, after).map((change) => supabase.from("wines").update(change.fields).eq("id", change.id)),
   );
 
   const { data: wishes, error } = await supabase.from("wishlist").select(WISH_COLUMNS);
@@ -43,13 +45,14 @@ export async function syncGlasses(
       ? [{ ...wish, color: wish.color, glass: wish.glass, glass_source: wish.glass_source }]
       : [],
   );
-  const changes: { id: string; fields: GlassFields | Record<keyof GlassFields, null> }[] = glassChanges(coloured, rules);
+  const changes: { id: string; fields: GlassFields | Record<keyof GlassFields, null> }[] = glassChanges(coloured, before, after);
 
   // Ohne Farbe: Es zählt nur eine eindeutige Antwort (lib/glass-finder.ts).
   for (const wish of rows) {
-    if (wish.color) continue;
-    const next = glassWithoutColor(wish, rules);
-    if ((next?.glass ?? null) === wish.glass && (next?.match ?? null) === wish.glass_match) continue;
+    if (wish.color || wish.glass_source === "manuell") continue;
+    const previous = glassWithoutColor(wish, before);
+    const next = glassWithoutColor(wish, after);
+    if (previous?.glass === next?.glass && previous?.match === next?.match) continue;
     changes.push({
       id: wish.id,
       fields: next
