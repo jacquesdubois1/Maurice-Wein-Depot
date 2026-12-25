@@ -1,4 +1,5 @@
 import { Page } from "@/components/ui/page";
+import { savedAiGlass } from "@/lib/glass-ai";
 import { getLocations } from "@/lib/locations";
 import { signPhotoUrls } from "@/lib/photo-store";
 import { wineToFormValues, type StockBaseline } from "@/lib/wine-form";
@@ -26,31 +27,6 @@ export async function EditWine({ params }: { params: Promise<{ id: string }> }) 
   const { wine } = found;
   const photoUrls = wine.label_photo_path ? await signPhotoUrls([wine.label_photo_path]) : {};
 
-  // Hat die KI das Glas gewählt, gilt ihre Antwort weiter, solange sich am Wein nichts
-  // ändert, wovon das Glas abhängt.
-  const aiGlass =
-    wine.glass_source === "ki"
-      ? {
-          fields: {
-            glass: wine.glass,
-            glass_source: wine.glass_source,
-            glass_match: wine.glass_match,
-            glass_reason: wine.glass_reason,
-          },
-          input: {
-            name: wine.name,
-            appellation: wine.appellation,
-            region: wine.region,
-            country: wine.country,
-            grapes: wine.grapes,
-            color: wine.color,
-            sparkling: wine.sparkling,
-            sweet: wine.sweet,
-            oaked: wine.oaked,
-          },
-        }
-      : null;
-
   const values = { ...wineToFormValues(wine, baseline), glass: keptGlass(wine, rules) };
 
   return (
@@ -58,7 +34,8 @@ export async function EditWine({ params }: { params: Promise<{ id: string }> }) 
       <WineForm
         locations={locations.map(({ id: locationId, name }) => ({ id: locationId, name }))}
         rules={rules}
-        editing={{ id: wine.id, values, baseline, aiGlass }}
+        editing={{ id: wine.id, values, baseline }}
+        aiGlass={savedAiGlass(wine)}
         photoUrls={photoUrls}
       />
     </Page>

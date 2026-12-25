@@ -583,6 +583,41 @@ console.log("Schmales Handy (320 px)");
 }
 
 // =======================================================================================
+console.log("Glas aus dem Internet: gemerkter Wein");
+{
+  await ai.reset();
+  const gamaret = {
+    producer: "Cave des Alpes", name: "Gamaret Merkprobe", vintage: 2022, country: "Schweiz", region: "Wallis", appellation: null,
+    grapes: ["Gamaret"], color: "rot", sparkling: null, sweet: null, oaked: null, info: null,
+  };
+  await ai.call("/__mode", { answers: { scan: { wines: [gamaret] } } });
+  await openList();
+  await openScan(page, "Auf die Merkliste");
+  await button("Etikett fotografieren").waitFor();
+  await photoInput("Etikett fotografieren").setInputFiles(barolo);
+  const similar = "Nicht auf Riedels Liste. Am ähnlichsten: Syrah Alte Welt";
+  check("Nach dem Scan steht das Glas im kurzen Formular, mit Quelle",
+    (await shows(cardTitle("Glas").getByText(similar), 30)) && (await cardTitle("Glas").getByRole("link", { name: "example.com" }).isVisible()));
+  await checkRules(page, "Formular «Wein merken» mit Glas aus dem Internet");
+  await cardTitle("Glas").scrollIntoViewIfNeeded();
+  await shot("p5-14-merken-glas-internet");
+  await button("Speichern").click();
+  await saved().waitFor();
+  const wish = await wishNamed("Gamaret Merkprobe");
+  check("Gespeichert mit dem Eintrag des Blatts, ohne Text aus dem Internet", wish?.glass === "syrah_shiraz" && wish.glass_source === "ki" && wish.glass_match === "Syrah Alte Welt" && wish.glass_reason === null, JSON.stringify(wish));
+
+  await openList();
+  await seen(page.getByRole("checkbox", { name: /Gamaret Merkprobe.*: Gekauft/ })).click();
+  await eventually(async () => (await wishNamed("Gamaret Merkprobe")).bought_at !== null);
+  await choice("Gekauft").click();
+  await seen(page.getByRole("main").getByRole("listitem")).filter({ hasText: "Gamaret Merkprobe" }).getByRole("button", { name: "In den Keller" }).click();
+  await button("In den Keller legen").click();
+  check("In den Keller gelegt: Das Glas kommt mit, ohne neue Frage",
+    (await eventually(async () => (await wines()).some((wine) => wine.name === "Gamaret Merkprobe" && wine.glass === "syrah_shiraz" && wine.glass_match === "Syrah Alte Welt"))) &&
+      (await ai.calls("glass")) === 0 && (await ai.calls("glassWeb")) === 1);
+}
+
+// =======================================================================================
 check("Keine unerwarteten Fehler im Browser", unexpected.length === 0, unexpected.slice(0, 4).join(" | "));
 if (process.env.SERVER_LOG) {
   const complaints = serverComplaints(readFileSync(process.env.SERVER_LOG, "utf8"));

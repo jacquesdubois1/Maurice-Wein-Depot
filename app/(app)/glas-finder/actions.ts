@@ -6,11 +6,11 @@ import { unstable_rethrow } from "next/navigation";
 import { chooseGlass } from "@/lib/ai";
 import { ServiceUnreachableError, requireUser } from "@/lib/auth";
 import { MIN_QUERY, cleanQuery, rememberedAnswer, type FinderHit } from "@/lib/glass-finder";
-import { aiRule } from "@/lib/glass-ai";
+import { aiRule, readLabelWine } from "@/lib/glass-ai";
 import { syncGlasses } from "@/lib/glass-sync";
 import { normalizeTerm, recommendGlass, standardGlass, type GlassRecommendation, type GlassKey, type GlassRule, type WineColor } from "@/lib/glasses";
 import { zurichYear } from "@/lib/drinking";
-import { readScanResponse, type AiFailure } from "@/lib/scan";
+import type { AiFailure } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 import { withRule } from "@/lib/wine-glass";
 import { getGlassRules } from "@/lib/wines";
@@ -97,22 +97,8 @@ export async function findGlassForLabel(input: { wine: unknown; color: string })
   try {
     await requireUser();
     // Der Browser schickt zurück, was /api/scan gelesen hat: Es wird nochmals geprüft.
-    const read = readScanResponse({ ok: true, wines: [input?.wine] }, { currentYear: zurichYear() });
-    const scanned = read.ok ? read.wines[0] : undefined;
-    if (!scanned) return { ok: false, reason: "failed", glass: fallback };
-    const wine = {
-      producer: scanned.producer,
-      name: scanned.name,
-      vintage: scanned.vintage,
-      country: scanned.country,
-      region: scanned.region,
-      appellation: scanned.appellation,
-      grapes: scanned.grapes,
-      color,
-      sparkling: scanned.sparkling,
-      sweet: scanned.sweet,
-      oaked: scanned.oaked,
-    };
+    const wine = readLabelWine({ wine: input?.wine, color }, { currentYear: zurichYear() });
+    if (!wine) return { ok: false, reason: "failed", glass: fallback };
     fallback = standardGlass(wine);
 
     const rules = await getGlassRules();

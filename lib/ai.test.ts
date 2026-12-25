@@ -94,3 +94,48 @@ describe("KI-Abfrage mit Umwegen", () => {
     expect(sent).toHaveLength(1);
   });
 });
+
+describe("Glas mit Google-Suche", () => {
+  const wine = { producer: null, name: "Gamaret", vintage: null, country: null, region: null, appellation: null, grapes: ["Gamaret"], color: "rot" as const };
+  const reply = (text: string) =>
+    Response.json({
+      status: "completed",
+      steps: [
+        { type: "google_search_result", result: [{ search_suggestions: "<a>Gamaret</a>" }] },
+        { type: "model_output", content: [{ type: "text", text, annotations: [{ type: "url_citation", url: "https://weingut.ch/", title: "weingut.ch" }] }] },
+      ],
+    });
+  const json = '{"glass":"syrah_shiraz","matched_entry":"Syrah Alte Welt","reason":"Würzig."}';
+
+  it("fragt mit Suche und Schema und nennt Quellen", async () => {
+    service(() => reply(json));
+    const { searchGlass } = await import("@/lib/ai");
+    expect(await searchGlass(wine)).toEqual({
+      ok: true,
+      value: {
+        glass: "syrah_shiraz",
+        matchedEntry: "Syrah Alte Welt",
+        reason: "Würzig.",
+        sources: [{ url: "https://weingut.ch/", title: "weingut.ch" }],
+        suggestions: "<a>Gamaret</a>",
+      },
+    });
+    expect(sent[0]).toMatchObject({ tools: [{ type: "google_search" }], store: false });
+    expect(sent[0].response_format.schema).toBeTruthy();
+  });
+
+  it("nennt das Schema im Text, wenn es mit der Suche nicht geht – nur für solche Fragen", async () => {
+    service((body) => ("tools" in body && body.response_format.schema ? refuse(400) : reply("```json\n" + json + "\n```")));
+    const { chooseGlass, searchGlass } = await import("@/lib/ai");
+    expect((await searchGlass(wine)).ok).toBe(true);
+    expect(sent).toHaveLength(2);
+    expect((await chooseGlass(wine)).ok).toBe(true);
+    expect(sent[2].response_format.schema).toBeTruthy();
+  });
+
+  it("gibt bei einer Antwort ohne JSON auf", async () => {
+    service(() => reply("Ich empfehle ein grosses Glas."));
+    const { searchGlass } = await import("@/lib/ai");
+    expect(await searchGlass(wine)).toEqual({ ok: false, reason: "failed" });
+  });
+});

@@ -11,6 +11,7 @@ import { ChoiceGroup } from "@/components/ui/choice";
 import { Notice } from "@/components/ui/notice";
 import { PhotoButton, ScanChoice, ScanProgress } from "@/components/wine/scan-steps";
 import { useLabelScan } from "@/components/wine/use-label-scan";
+import type { WebGlass } from "@/lib/glass-ai";
 import { glassForLabel } from "@/lib/glass-finder";
 import {
   describeGlassSource,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/glasses";
 import { FINDER_SCAN_MESSAGES, scannedTitle, type AiFailure, type ScannedWine } from "@/lib/scan";
 import { useOnline } from "@/lib/use-online";
+import { fetchWebGlass, needsWebGlass } from "@/lib/web-glass";
 
 import { GlassAnswer } from "./glass-answer";
 import { COLORS, FAILURES, GlassSearch } from "./glass-search";
@@ -41,6 +43,8 @@ type View =
       line: string;
       reason: string | null;
       failure: AiFailure | null;
+      /** Aus der Suche im Internet: Quellen und Suchvorschläge stehen dabei */
+      web: WebGlass | null;
     };
 
 /**
@@ -69,9 +73,18 @@ export function GlassFinder({ rules, children }: { rules: GlassRule[]; children:
 
   // Wer die Seite verlässt, bricht einen laufenden Scan ab; das Foto wird weggeräumt.
   const { remove } = scan;
-  useLayoutEffect(() => () => remove(), [remove]);
+  const searching = useRef<AbortController | null>(null);
+  useLayoutEffect(
+    () => () => {
+      remove();
+      // Eine abgebrochene Suche zeigt nichts mehr an: beim Zurückkommen beginnt es von vorne.
+      if (searching.current) setView((current) => (current.kind === "asking" ? { kind: "start" } : current));
+      searching.current?.abort();
+    },
+    [remove],
+  );
 
-  function show(wine: ScannedWine, color: WineColor | null, glass: GlassRecommendation) {
+  function show(wine: ScannedWine, color: WineColor | null, glass: GlassRecommendation, web: WebGlass | null = null) {
     setView({
       kind: "result",
       wine,
@@ -80,18 +93,31 @@ export function GlassFinder({ rules, children }: { rules: GlassRule[]; children:
       line: describeGlassSource(glass.source, glass.match),
       reason: glass.reason,
       failure: null,
+      web,
     });
   }
 
   function decide(wine: ScannedWine) {
     const answer = glassForLabel(wine, rules);
     if (answer.next === "color") setView({ kind: "color", wine });
+    else if (wine.color && needsWebGlass(wine, wine.color, rules)) void ask(wine, wine.color);
     else if (answer.next === "ask") void ask(wine, answer.color);
     else show(wine, wine.color, answer.glass);
   }
 
   async function ask(wine: ScannedWine, color: WineColor) {
     setView({ kind: "asking", wine });
+    searching.current?.abort();
+    const controller = new AbortController();
+    searching.current = controller;
+    const web = await fetchWebGlass(wine, color, controller.signal);
+    if (controller.signal.aborted) return;
+    if (web) {
+      show(wine, color, { glass: web.glass, source: "ki", match: web.matchedEntry, reason: web.reason }, web);
+      return;
+    }
+
+    // Nichts gefunden oder zu langsam: die Frage ohne Internet, nur nach Riedels Liste.
     let result: LabelGlassResult;
     try {
       result = await findGlassForLabel({ wine, color });
@@ -110,6 +136,7 @@ export function GlassFinder({ rules, children }: { rules: GlassRule[]; children:
           line: describeGlassSource("standard"),
           reason: null,
           failure: result.reason,
+          web: null,
         });
       }
     });
@@ -164,7 +191,7 @@ export function GlassFinder({ rules, children }: { rules: GlassRule[]; children:
           <WineLine wine={view.wine} />
           <p role="status" className="flex gap-3 text-xl font-medium">
             <SpinnerIcon className="h-8 w-6 shrink-0" />
-            <span className="min-w-0">Das passende Glas wird gesucht …</span>
+            <span className="min-w-0">Das passende Glas wird im Internet gesucht …</span>
           </p>
         </div>
       );
@@ -174,7 +201,7 @@ export function GlassFinder({ rules, children }: { rules: GlassRule[]; children:
         <div className="space-y-5">
           <WineLine wine={view.wine} focus />
           {view.failure ? <Notice>{FAILURES[view.failure]}</Notice> : null}
-          <GlassAnswer glass={view.glass} color={view.color} line={view.line} reason={view.reason} />
+          <GlassAnswer glass={view.glass} color={view.color} line={view.line} reason={view.reason} web={view.web} />
           <div className="space-y-3">
             <PhotoButton source="camera" variant="primary" onFile={photograph}>
               <CameraIcon className="size-6" />

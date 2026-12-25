@@ -8,7 +8,7 @@ import { chooseGlass, describeWineInfo } from "@/lib/ai";
 import { requireUser } from "@/lib/auth";
 import { zurichYear } from "@/lib/drinking";
 import { findDuplicate } from "@/lib/duplicates";
-import { aiRule, glassFieldsFromAnswer, sameGlassInput } from "@/lib/glass-ai";
+import { aiRule, glassFieldsFromAnswer, glassFieldsFromEntry, sameGlassInput } from "@/lib/glass-ai";
 import { glassWithoutColor } from "@/lib/glass-finder";
 import { syncGlasses } from "@/lib/glass-sync";
 import type { GlassRule } from "@/lib/glasses";
@@ -19,7 +19,7 @@ import { INFO_MESSAGES } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 import { WINE_MESSAGES, wineErrorMessage } from "@/lib/wine-errors";
 import { COLORS, MAX_BOTTLES, coerceWineFormValues, parseWishForm, wishToCellarValues } from "@/lib/wine-form";
-import { resolveGlass, withRule, type GlassFields } from "@/lib/wine-glass";
+import { keptGlass, resolveGlass, withRule, type GlassFields } from "@/lib/wine-glass";
 import { getGlassRules, getWine } from "@/lib/wines";
 import { wineToWish } from "@/lib/wish";
 import { getWish, getWishlist } from "@/lib/wishlist";
@@ -41,6 +41,8 @@ export async function saveWish(input: {
   values: unknown;
   /** Nur beim Bearbeiten: Was am Foto und an der Wein-Info wirklich geändert wurde. */
   changed?: { photo?: boolean; info?: boolean };
+  /** Nur bei einem neuen Eintrag: siehe `saveWine` */
+  glassEntry?: string | null;
 }): Promise<SaveWineResult> {
   const fail = (message: string): SaveWineResult => ({ ok: false, errors: {}, message });
 
@@ -91,7 +93,8 @@ export async function saveWish(input: {
       fields = kept;
     } else if (wish.color) {
       const wine = { ...wish, color: wish.color };
-      fields = resolveGlass(wine, { glass: "", remember: false }, rules).fields;
+      const found = id ? null : glassFieldsFromEntry(input.glassEntry);
+      fields = resolveGlass(wine, { glass: "", remember: false }, rules, found).fields;
       if (fields.glass_source === "standard") {
         const answer = await chooseGlass({
           producer: wine.producer,
@@ -276,8 +279,11 @@ export async function moveWishToCellar(input: {
     const color = wish.color ?? COLORS.find((candidate) => candidate === input.color) ?? null;
     const values = wishToCellarValues({ ...wish, color }, [locationId]);
     values.stock = [{ ...values.stock[0], locationId, count: String(count) }];
+    // Das Glas, das auf der Merkliste stand, kommt mit.
+    values.glass = keptGlass(wish, await getGlassRules());
+    const glassEntry = wish.glass_source === "ki" ? wish.glass_match : null;
 
-    let saved = await saveWine({ id: null, values });
+    let saved = await saveWine({ id: null, values, glassEntry });
     if (!saved.ok && saved.duplicate) saved = await addToExistingWine({ wineId: saved.duplicate.id, values });
     if (!saved.ok) {
       return { ok: false, message: saved.message ?? Object.values(saved.errors)[0] ?? WINE_MESSAGES.wishMoveFailed };

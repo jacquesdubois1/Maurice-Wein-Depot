@@ -33,9 +33,12 @@ export type ModelRequest = {
   /** Die Frage selbst */
   text: string;
   image?: ModelImage;
-  /** JSON-Schema der Antwort. Fehlt nur bei der Websuche */
+  /** JSON-Schema der Antwort. Nur bei der Websuche darf es fehlen */
   schema?: Record<string, unknown>;
-  /** Mit der Google-Suche antworten: Das Ergebnis ist dann eine `WebAnswer`, kein JSON */
+  /**
+   * Mit der Google-Suche antworten: Das Ergebnis ist dann eine `WebAnswer`, mit Schema samt
+   * `data`. Schema und Suche zusammen können laut Doku (25.12.2026) die Modelle ab Gemini 3.
+   */
   webSearch?: boolean;
   timeoutMs: number;
   maxOutputTokens: number;
@@ -235,9 +238,10 @@ export async function askModel(request: ModelRequest, attempt: Attempt = {}): Pr
 
   const status = (interaction as { status?: unknown })?.status;
   const text = outputText(interaction);
-  if (request.webSearch && text.trim()) return { ok: true, data: webAnswer(interaction) };
+  if (request.webSearch && !request.schema && text.trim()) return { ok: true, data: webAnswer(interaction) };
   try {
-    return { ok: true, data: parseObject(text) };
+    const data = parseObject(text);
+    return { ok: true, data: request.webSearch ? { ...webAnswer(interaction), data } : data };
   } catch {
     // Unvollständig (zu lang), blockiert oder kein JSON.
     console.error(`Antwort der KI unbrauchbar (Status ${String(status)}, ${text.length} Zeichen).`);

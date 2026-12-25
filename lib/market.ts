@@ -15,7 +15,13 @@ export type MarketFacts = {
 export type MarketSource = { url: string; title: string };
 
 /** Antwort der KI auf eine Frage mit Websuche. */
-export type WebAnswer = { text: string; sources: MarketSource[]; suggestions: string };
+export type WebAnswer = {
+  text: string;
+  sources: MarketSource[];
+  suggestions: string;
+  /** Die Antwort als JSON, wenn ein Schema verlangt war */
+  data?: unknown;
+};
 
 export type Market = {
   price: string | null;
@@ -83,11 +89,16 @@ function line(text: string, label: string): string | null {
   return !value || /^(unbekannt|keine|nicht gefunden)\b/i.test(value) ? null : value;
 }
 
-/** Macht aus der Antwort, was die App zeigt. `null`: nichts Verlässliches gefunden. */
-export function readMarket(answer: WebAnswer): Market | null {
-  const sources = answer.sources
+/** Die Quellen, die die App zeigt: nur sichere Adressen, jede Seite einmal, höchstens vier. */
+export function shownSources(sources: readonly MarketSource[]): MarketSource[] {
+  return sources
     .filter((source, index, all) => /^https:\/\//.test(source.url) && all.findIndex((other) => other.title === source.title) === index)
     .slice(0, 4);
+}
+
+/** Macht aus der Antwort, was die App zeigt. `null`: nichts Verlässliches gefunden. */
+export function readMarket(answer: WebAnswer): Market | null {
+  const sources = shownSources(answer.sources);
   if (sources.length === 0) return null;
   const price = line(answer.text, "Preis");
   const rating = line(answer.text, "Bewertung");

@@ -3,6 +3,7 @@ import "server-only";
 import {
   GLASS_INSTRUCTIONS,
   GLASS_SCHEMA,
+  GLASS_WEB_INSTRUCTIONS,
   INFO_INSTRUCTIONS,
   INFO_SCHEMA,
   SCAN_INSTRUCTIONS,
@@ -15,7 +16,7 @@ import {
   type InfoFacts,
   type WineFacts,
 } from "@/lib/ai-prompts";
-import { readGlassAnswer, type GlassAnswer } from "@/lib/glass-ai";
+import { readGlassAnswer, readWebGlass, type GlassAnswer, type WebGlass } from "@/lib/glass-ai";
 import { MARKET_INSTRUCTIONS, marketQuestion, readMarket, type Market, type MarketFacts, type WebAnswer } from "@/lib/market";
 import { readInfo, readScan, readSearch, type AiFailure, type ScannedInfo, type ScannedWine } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
@@ -35,12 +36,15 @@ const INFO_TIMEOUT_MS = 20_000;
 const MARKET_TIMEOUT_MS = 25_000;
 /** Zeit für die Frage nach dem Glas: Sie läuft beim Speichern mit und soll es nicht aufhalten. */
 const GLASS_TIMEOUT_MS = 10_000;
+/** Zeit für die Suche nach dem Glas im Internet: Sie läuft nach dem Scan nebenher. */
+const GLASS_WEB_TIMEOUT_MS = 20_000;
 
 /**
  * Der Weg, der zuletzt geklappt hat. Lehnt der Dienst das Schema oder den Modellnamen ab,
  * soll nicht jede Abfrage erneut daran scheitern und das Tageslimit doppelt belasten.
+ * Getrennt für Abfragen mit Websuche: Dort kann ein Schema abgelehnt werden, das sonst geht.
  */
-let workingAttempt: Attempt = {};
+const workingAttempt: Record<"plain" | "web", Attempt> = { plain: {}, web: {} };
 
 async function ask(request: ModelRequest): Promise<AiResult<unknown>> {
   // Ohne Schlüssel gibt es nichts zu zählen.
@@ -48,13 +52,14 @@ async function ask(request: ModelRequest): Promise<AiResult<unknown>> {
 
   // Alle Versuche zusammen bekommen nicht mehr Zeit als einer.
   const deadline = Date.now() + request.timeoutMs;
-  let attempt = workingAttempt;
+  const kind = request.webSearch ? "web" : "plain";
+  let attempt = workingAttempt[kind];
   for (;;) {
     const timeoutMs = deadline - Date.now();
     if (timeoutMs <= 0) return { ok: false, reason: "timeout" };
     const result = await askOnce({ ...request, timeoutMs }, attempt);
     if (result.ok) {
-      workingAttempt = attempt;
+      workingAttempt[kind] = attempt;
       return result;
     }
     if (!result.next) return { ok: false, reason: result.reason };
@@ -163,4 +168,22 @@ export async function chooseGlass(wine: WineFacts): Promise<AiResult<GlassAnswer
   if (!result.ok) return result;
   const answer = readGlassAnswer(result.value);
   return answer ? { ok: true, value: answer } : { ok: false, reason: "failed" };
+}
+
+/**
+ * Schlägt den Wein im Internet nach und nennt danach das Glas (Wunsch vom 25.12.2026).
+ * `null`: keine Antwort, die auf einen Eintrag von Riedels Liste führt.
+ */
+export async function searchGlass(wine: WineFacts, signal?: AbortSignal): Promise<AiResult<WebGlass | null>> {
+  const result = await ask({
+    instructions: GLASS_WEB_INSTRUCTIONS,
+    text: glassQuestion(wine),
+    schema: GLASS_SCHEMA,
+    webSearch: true,
+    timeoutMs: GLASS_WEB_TIMEOUT_MS,
+    maxOutputTokens: 3000,
+    signal,
+  });
+  if (!result.ok) return result;
+  return { ok: true, value: readWebGlass(result.value as WebAnswer) };
 }

@@ -94,6 +94,7 @@ export function keptGlass(
     color: WineColor | null;
     glass: GlassKey | null;
     glass_source: GlassSource | null;
+    glass_match?: string | null;
   },
   rules: readonly GlassRule[],
 ): GlassKey | "" {
@@ -102,7 +103,7 @@ export function keptGlass(
   if (!wine.color) return "";
   const next = recommendGlass({ ...wine, color: wine.color }, rules);
   // Eine Antwort der KI gilt ohnehin weiter (`recommendWithKnown`).
-  if (next.source === "standard" && wine.glass_source === "ki") return "";
+  if (wine.glass_source === "ki" && (next.source === "standard" || (next.source === "ki" && wine.glass_match))) return "";
   return next.glass === wine.glass ? "" : wine.glass;
 }
 
@@ -112,9 +113,10 @@ export function isManualChoice(choice: GlassChoice, recommended: GlassKey): choi
 }
 
 /**
- * Die Empfehlung für einen Wein. `known`: die gespeicherte Antwort der KI zu genau
- * diesem Wein, falls sie noch gilt – sie steht an der Stelle des Standards, wenn der Wein
- * weder in einer Regel noch auf Riedels Liste steht.
+ * Die Empfehlung für einen Wein. `known`: die Antwort der KI zu genau diesem Wein –
+ * gespeichert oder eben im Internet gefunden –, falls sie noch gilt. Sie zählt, wenn der Wein
+ * weder auf Riedels Liste noch in einer eigenen Regel steht, und geht dem vor, was die KI zu
+ * einem anderen Wein derselben Sorte gesagt hat.
  */
 export function recommendWithKnown(
   wine: WineForGlass,
@@ -122,7 +124,9 @@ export function recommendWithKnown(
   known: GlassFields | null = null,
 ): GlassRecommendation {
   const listed = recommendGlass(wine, rules);
-  if (listed.source !== "standard" || !known) return listed;
+  if (!known || listed.source === "riedel_liste" || listed.source === "eigene_regel") return listed;
+  // Derselbe Eintrag: Bei der gemerkten Antwort steht auch eine Begründung.
+  if (listed.source === "ki" && listed.glass === known.glass && listed.match === known.glass_match) return listed;
   return { glass: known.glass, source: "ki", match: known.glass_match, reason: known.glass_reason };
 }
 

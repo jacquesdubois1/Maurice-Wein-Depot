@@ -232,7 +232,21 @@ console.log("Glas-Finder: Etikett fotografieren");
   await sleep(1);
   await seen(page.getByRole("button", { name: /Cornalin/ })).click();
   check("Nicht auf der Liste: Die KI nennt das ähnlichste Glas", (await shows(glass("Syrah / Shiraz"), 15)) && (await words("Nicht auf Riedels Liste. Am ähnlichsten: Syrah Alte Welt").isVisible()));
-  check("Die Antwort ist für die Rebsorte gemerkt", (await rules()).some((rule) => rule.key === "cornalin" && rule.source === "ki"), JSON.stringify(await rules()));
+  check("… nachgeschlagen im Internet, mit Quelle und Suchvorschlägen",
+    (await ai.calls("glassWeb")) === 1 && (await ai.calls("glass")) === 0 && (await seen(page.getByRole("link", { name: "example.com" })).isVisible()) && (await seen(page.locator("iframe")).count()) === 1);
+  check("Gemerkt wird davon nichts", (await rules()).length === 0, JSON.stringify(await rules()));
+  await checkRules(page, "Glas-Finder mit Glas aus dem Internet");
+  await shot("p6-19-glas-finder-internet");
+  await back();
+
+  // Ein Eintrag, den es auf dem Blatt nicht gibt: Die Antwort zählt nicht.
+  await ai.mode({ answers: { glassWeb: { glass: "riesling", matched_entry: "Cornalin", reason: "" } } });
+  await input("gallery").setInputFiles(label);
+  await shows(words("Welchen Wein meinst du?"));
+  await sleep(1);
+  await seen(page.getByRole("button", { name: /Cornalin/ })).click();
+  check("Bringt die Suche nichts, wählt die KI ohne Internet", (await shows(words("Nicht auf Riedels Liste. Am ähnlichsten: Syrah Alte Welt"), 15)) && (await ai.calls("glass")) === 1);
+  check("Diese Antwort ist für die Rebsorte gemerkt", (await rules()).some((rule) => rule.key === "cornalin" && rule.source === "ki"), JSON.stringify(await rules()));
   await back();
 
   const blank = { producer: null, vintage: null, country: null, region: null, appellation: null, grapes: [], color: "unbekannt", sparkling: null, sweet: null, oaked: null, info: null };

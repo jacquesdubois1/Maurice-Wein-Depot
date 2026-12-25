@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ExternalIcon, SpinnerIcon } from "@/components/icons";
+import { SpinnerIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { MARKET_MESSAGES, type Market, type MarketFacts, type MarketResponse } from "@/lib/market";
+
+import { WebSources } from "./web-sources";
 
 type State =
   | { phase: "idle" }
@@ -110,30 +112,7 @@ function Found({ market }: { market: Market }) {
         </div>
       </dl>
       <p className="mt-1 text-ink-muted">Von der KI in der Google-Suche gefunden, heute. Jahrgang und Händler bitte prüfen.</p>
-      <ul className="mt-1 divide-y divide-line">
-        {market.sources.map((source) => (
-          <li key={source.url}>
-            <a
-              href={source.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-12 items-center justify-between gap-3 py-2 text-lg"
-            >
-              <span className="min-w-0 [overflow-wrap:anywhere]">{source.title}</span>
-              <ExternalIcon className="size-6 shrink-0 text-ink-muted" />
-            </a>
-          </li>
-        ))}
-      </ul>
-      {market.suggestions ? (
-        // Fremdes HTML: ohne Skripte und ohne Zugriff auf die App, Links öffnen ein neues Fenster.
-        <iframe
-          title="Suchvorschläge von Google"
-          sandbox="allow-popups allow-popups-to-escape-sandbox"
-          srcDoc={`<base target="_blank">${market.suggestions}`}
-          className="mt-2 h-16 w-full border-0"
-        />
-      ) : null}
+      <WebSources sources={market.sources} suggestions={market.suggestions} />
     </>
   );
 }

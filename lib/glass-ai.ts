@@ -8,8 +8,11 @@ import {
   normalizeTerm,
   type GlassKey,
   type GlassRule,
+  type WineColor,
   type WineForGlass,
 } from "@/lib/glasses";
+import { shownSources, type MarketSource, type WebAnswer } from "@/lib/market";
+import { readScanResponse } from "@/lib/scan";
 import type { GlassFields, RuleTarget } from "@/lib/wine-glass";
 
 export type GlassAnswer = {
@@ -40,6 +43,69 @@ export function readGlassAnswer(raw: unknown): GlassAnswer | null {
     matchedEntry: entry?.label ?? null,
     reason: sentence || null,
   };
+}
+
+/**
+ * Das Glas aus der Suche im Internet. Googles Bedingungen («Grounding with Google Search»):
+ * Quellen und Suchvorschläge stehen immer dabei, und der Text wird nicht gespeichert – beim
+ * Wein steht danach nur der Eintrag von Riedels Liste (`glassFieldsFromEntry`).
+ */
+export type WebGlass = {
+  glass: GlassKey;
+  matchedEntry: string;
+  reason: string | null;
+  sources: MarketSource[];
+  /** HTML von Google. Nur in einem abgeschotteten Rahmen anzeigen */
+  suggestions: string;
+};
+
+/** Wie `readGlassAnswer`. Ohne einen Eintrag von Riedels Liste zählt die Antwort nicht. */
+export function readWebGlass(answer: WebAnswer): WebGlass | null {
+  const read = readGlassAnswer(answer.data);
+  if (!read?.matchedEntry) return null;
+  return {
+    glass: read.glass,
+    matchedEntry: read.matchedEntry,
+    reason: read.reason,
+    sources: shownSources(answer.sources),
+    suggestions: answer.suggestions,
+  };
+}
+
+/** Das Glas eines Eintrags von Riedels Liste als Antwort der KI. `null`: Den Eintrag gibt es nicht. */
+export function glassFieldsFromEntry(label: unknown): GlassFields | null {
+  const entry = typeof label === "string" ? entryByName(label) : null;
+  return entry ? { glass: entry.glass, glass_source: "ki", glass_match: entry.label, glass_reason: null } : null;
+}
+
+/** Hat die KI das Glas eines gespeicherten Weins gewählt: ihre Antwort und wozu sie gehört. */
+export function savedAiGlass(
+  wine: Omit<WineForGlass, "color"> & { color: WineColor | null } & {
+    [Column in keyof GlassFields]: GlassFields[Column] | null;
+  },
+): { fields: GlassFields; input: WineForGlass } | null {
+  if (wine.glass_source !== "ki" || !wine.glass || !wine.color) return null;
+  const { name, appellation, region, country, grapes, color, sparkling, sweet, oaked } = wine;
+  return {
+    fields: { glass: wine.glass, glass_source: "ki", glass_match: wine.glass_match, glass_reason: wine.glass_reason },
+    input: { name, appellation, region, country, grapes, color, sparkling, sweet, oaked },
+  };
+}
+
+const COLORS: readonly WineColor[] = ["rot", "weiss", "rose"];
+
+/**
+ * Der eben gescannte Wein, wie ihn der Browser zurückschickt, nochmals geprüft. Die Farbe
+ * steht daneben: War sie auf dem Etikett nicht zu erkennen, hat jemand sie gewählt.
+ */
+export function readLabelWine(raw: unknown, options: { currentYear: number }) {
+  const { wine, color: chosen } = (raw ?? {}) as { wine?: unknown; color?: unknown };
+  const color = COLORS.find((candidate) => candidate === chosen);
+  const read = readScanResponse({ ok: true, wines: [wine] }, options);
+  const scanned = read.ok ? read.wines[0] : undefined;
+  if (!scanned || !color) return null;
+  const { producer, name, vintage, country, region, appellation, grapes, sparkling, sweet, oaked } = scanned;
+  return { producer, name, vintage, country, region, appellation, grapes, color, sparkling, sweet, oaked };
 }
 
 /** Die vier Spalten eines Weins, dessen Glas die KI gewählt hat. */

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { aiRule, aiRuleTarget, glassFieldsFromAnswer, readGlassAnswer, sameGlassInput } from "@/lib/glass-ai";
+import {
+  aiRule,
+  aiRuleTarget,
+  glassFieldsFromAnswer,
+  glassFieldsFromEntry,
+  readGlassAnswer,
+  readLabelWine,
+  readWebGlass,
+  sameGlassInput,
+  savedAiGlass,
+} from "@/lib/glass-ai";
 import { describeGlassSource, findRule, recommendGlass, type WineForGlass } from "@/lib/glasses";
 
 const cornalin: WineForGlass = {
@@ -146,5 +156,54 @@ describe("Hat sich etwas geändert, wovon das Glas abhängt?", () => {
       { oaked: true },
     ];
     for (const change of changes) expect(sameGlassInput(cornalin, { ...cornalin, ...change })).toBe(false);
+  });
+});
+
+describe("Glas aus der Suche im Internet", () => {
+  const sources = [
+    { url: "https://weingut.ch/gamaret", title: "weingut.ch" },
+    { url: "javascript:alert(1)", title: "x" },
+  ];
+  const data = { glass: "riesling", matched_entry: "syrah alte welt", reason: "Kräftig und würzig." };
+
+  it("nimmt das Glas von Riedels Liste und zeigt nur sichere Quellen", () => {
+    expect(readWebGlass({ text: "", sources, suggestions: "<a>x</a>", data })).toEqual({
+      glass: "syrah_shiraz",
+      matchedEntry: "Syrah Alte Welt",
+      reason: "Kräftig und würzig.",
+      sources: [sources[0]],
+      suggestions: "<a>x</a>",
+    });
+  });
+
+  it("zählt nicht ohne Eintrag der Liste", () => {
+    expect(readWebGlass({ text: "", sources, suggestions: "", data: { ...data, matched_entry: "Gamaret" } })).toBeNull();
+    expect(readWebGlass({ text: "", sources, suggestions: "" })).toBeNull();
+  });
+
+  it("speichert nur den Eintrag, nicht den Text aus der Suche", () => {
+    expect(glassFieldsFromEntry("Syrah Alte Welt")).toEqual({
+      glass: "syrah_shiraz",
+      glass_source: "ki",
+      glass_match: "Syrah Alte Welt",
+      glass_reason: null,
+    });
+    for (const raw of ["Gamaret", "", null, undefined, 3]) expect(glassFieldsFromEntry(raw)).toBeNull();
+  });
+
+  it("prüft den Wein, den der Browser schickt", () => {
+    const wine = { name: " Gamaret ", grapes: ["Gamaret"], color: "unbekannt", vintage: 2021, info: null };
+    const read = readLabelWine({ wine, color: "rot" }, { currentYear: 2026 });
+    expect(read).toMatchObject({ name: "Gamaret", grapes: ["Gamaret"], color: "rot", vintage: 2021 });
+    expect(readLabelWine({ wine, color: "blau" }, { currentYear: 2026 })).toBeNull();
+    expect(readLabelWine({ wine: {}, color: "rot" }, { currentYear: 2026 })).toBeNull();
+    expect(readLabelWine(null, { currentYear: 2026 })).toBeNull();
+  });
+
+  it("nimmt die gespeicherte Antwort eines Weins mit", () => {
+    const fields = glassFieldsFromEntry("Syrah Alte Welt")!;
+    expect(savedAiGlass({ ...cornalin, ...fields })).toMatchObject({ fields, input: { grapes: ["Cornalin"], color: "rot" } });
+    expect(savedAiGlass({ ...cornalin, ...fields, color: null })).toBeNull();
+    expect(savedAiGlass({ ...cornalin, ...fields, glass_source: "manuell" })).toBeNull();
   });
 });

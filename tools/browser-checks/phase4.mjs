@@ -1065,6 +1065,74 @@ for (const width of [320, 412]) {
 }
 
 // =======================================================================================
+console.log("— Glas aus dem Internet nach dem Scan —");
+{
+  const gamaret = {
+    producer: "Cave des Alpes", name: "Gamaret Réserve", vintage: 2022, country: "Schweiz", region: "Wallis", appellation: null,
+    grapes: ["Gamaret"], color: "rot", sparkling: null, sweet: null, oaked: null, info: null,
+  };
+  const glassCard = seen(page.locator("section").filter({ has: page.getByRole("heading", { name: "Glas", exact: true }) }));
+  const similar = "Nicht auf Riedels Liste. Am ähnlichsten: Syrah Alte Welt";
+  setAiCalls(userId, 0);
+  await ai.reset();
+
+  await openStart();
+  await takePhoto(barolo);
+  await formReady();
+  check("Steht der Wein auf Riedels Liste, sucht niemand im Internet", (await shows(words("Laut Riedel: passt zu Barolo"))) && (await eventually(async () => (await ai.calls("market")) === 1)) && (await ai.calls("glassWeb")) === 0);
+  await cancelForm();
+
+  await ai.mode({ answers: { scan: { wines: [gamaret] } }, delayMs: 1200 });
+  await openStart();
+  await takePhoto(barolo);
+  check("Währenddessen: «Das Glas wird im Internet nachgeschlagen …»", (await formReady()) && (await shows(glassCard.getByText("Das Glas wird im Internet nachgeschlagen …"))) && (await button("Speichern").isEnabled()));
+  await checkRules(page, "Formular sucht das Glas im Internet");
+  check("Danach steht das Glas da, mit dem ähnlichsten Eintrag des Blatts", (await shows(glassCard.getByText(similar), 15)) && (await glassCard.getByText("Laut Winzer ein kräftiger, würziger Rotwein mit dunkler Frucht.").isVisible()));
+  await ai.mode({ delayMs: 0 });
+  check("… mit Quelle und Googles Suchvorschlägen, ohne Skripte",
+    (await glassCard.getByRole("link", { name: "example.com" }).getAttribute("href")) === "https://example.com/wein" &&
+      (await glassCard.locator("iframe").getAttribute("sandbox")) === "allow-popups allow-popups-to-escape-sandbox");
+  const calls = (await ai.all()).filter((entry) => entry.kind === "glassWeb");
+  check("Eine Suche mit Wein und Riedels ganzer Liste, ohne Speicherung und ohne Konto",
+    calls.length === 1 && calls[0].store === false && /Gamaret/.test(calls[0].text) && /Syrah Alte Welt → syrah_shiraz/.test(calls[0].text) && !JSON.stringify(calls[0]).includes(EMAIL), JSON.stringify(calls).slice(0, 300));
+  await checkRules(page, "Formular mit Glas aus dem Internet");
+  await glassCard.scrollIntoViewIfNeeded();
+  await shot("p4-18-glas-internet");
+
+  await field("Rebsorten").fill("Merlot");
+  check("Rebsorte korrigiert: Riedels Liste geht vor", (await shows(words("Laut Riedel: passt zu Merlot"))) && (await glassCard.locator("iframe").count()) === 0);
+  await field("Rebsorten").fill("Gamaret");
+  await shows(glassCard.getByText(similar));
+  await save();
+  let wine = await wineNamed("Gamaret Réserve");
+  check("Gespeichert ist das Glas mit dem Eintrag, ohne den Text aus dem Internet",
+    wine?.glass === "syrah_shiraz" && wine.glass_source === "ki" && wine.glass_match === "Syrah Alte Welt" && wine.glass_reason === null, JSON.stringify(wine));
+  check("… ohne zweite Frage beim Speichern und ohne Regel für andere Weine",
+    (await ai.calls("glass")) === 0 && !(await db.from("glass_rules").select("key")).data.some((rule) => rule.key === "gamaret"));
+  await openEdit();
+  await field("Notizen").fill("Probe");
+  await save();
+  wine = await wineNamed("Gamaret Réserve");
+  check("Beim Bearbeiten bleibt das Glas, ohne neue Suche", wine.glass === "syrah_shiraz" && wine.notes === "Probe" && (await ai.calls("glassWeb")) === 1 && (await ai.calls("glass")) === 0);
+
+  expectFailures = true;
+  await ai.mode({ glassWeb: "garbage", answers: { scan: { wines: [{ ...gamaret, name: "Garanoir", grapes: ["Garanoir"] }] } } });
+  await openStart();
+  await takePhoto(barolo);
+  await formReady();
+  check("Suche ohne brauchbare Antwort: Das Formular sagt, dass beim Speichern gefragt wird", await shows(words("Nicht auf Riedels Liste. Beim Speichern sucht die App das ähnlichste Glas."), 15));
+  await save();
+  wine = await wineNamed("Garanoir");
+  check("… und beim Speichern wählt die KI ohne Internet", wine?.glass_source === "ki" && Boolean(wine.glass_reason) && (await ai.calls("glass")) === 1, JSON.stringify(wine));
+  expectFailures = false;
+
+  const searches = await ai.calls("glassWeb");
+  const anonymous = await fetch(`${BASE}/api/glass`, { method: "POST", body: JSON.stringify({ wine: gamaret, color: "rot" }) });
+  check("Ohne Anmeldung keine Suche nach dem Glas", (anonymous.status !== 200 || !(anonymous.headers.get("content-type") ?? "").includes("json")) && (await ai.calls("glassWeb")) === searches, String(anonymous.status));
+  await ai.reset();
+}
+
+// =======================================================================================
 check("Keine unerwarteten Fehler im Browser", unexpected.length === 0, unexpected.slice(0, 4).join(" | "));
 
 // Im Server-Log stehen die Störungen, die dieser Lauf selbst ausgelöst hat – und sonst nichts.

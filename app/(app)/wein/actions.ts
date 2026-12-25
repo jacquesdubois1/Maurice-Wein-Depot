@@ -8,7 +8,7 @@ import type { WineFacts } from "@/lib/ai-prompts";
 import { requireUser } from "@/lib/auth";
 import { zurichYear } from "@/lib/drinking";
 import { findDuplicate } from "@/lib/duplicates";
-import { aiRule, glassFieldsFromAnswer, sameGlassInput } from "@/lib/glass-ai";
+import { aiRule, glassFieldsFromAnswer, glassFieldsFromEntry, sameGlassInput } from "@/lib/glass-ai";
 import { isUuid } from "@/lib/ids";
 import { getLocations } from "@/lib/locations";
 import { syncGlasses } from "@/lib/glass-sync";
@@ -83,6 +83,8 @@ export async function saveWine(input: {
    * auf dem anderen Gerät dazukam.
    */
   changed?: { photo?: boolean; info?: boolean };
+  /** Nur bei einem neuen Wein: der Eintrag von Riedels Liste, dem er laut KI am ähnlichsten ist */
+  glassEntry?: string | null;
 }): Promise<SaveWineResult> {
   const fail = (message: string): SaveWineResult => ({ ok: false, errors: {}, message });
 
@@ -145,7 +147,9 @@ export async function saveWine(input: {
             glass_match: previous.glass_match,
             glass_reason: previous.glass_reason,
           }
-        : null;
+        : id
+          ? null
+          : glassFieldsFromEntry(input.glassEntry);
 
     const resolved = resolveGlass(
       parsed.wine,

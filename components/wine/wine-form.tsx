@@ -38,7 +38,7 @@ import {
 import { Loading } from "@/components/ui/loading";
 import { Notice } from "@/components/ui/notice";
 import { Stepper } from "@/components/ui/stepper";
-import { sameGlassInput } from "@/lib/glass-ai";
+import { glassFieldsFromEntry, sameGlassInput } from "@/lib/glass-ai";
 import {
   GLASS_KEYS,
   GLASS_SHORT_NAMES,
@@ -90,6 +90,8 @@ import { wishKind } from "@/lib/wish";
 import { GlassName } from "./glass-name";
 import { LabelPhoto } from "./label-photo";
 import { MarketCard } from "./market-card";
+import { useWebGlass } from "./use-web-glass";
+import { WebSources } from "./web-sources";
 import { RatingField } from "./rating";
 import { PhotoButton, ScanChoice, ScanProgress, ScanStart } from "./scan-steps";
 import { TasteProfile } from "./taste-profile";
@@ -106,12 +108,12 @@ export type WineFormProps = {
     id: string;
     values: WineFormValues;
     baseline: StockBaseline[];
-    /**
-     * Hat die KI das Glas dieses Weins gewählt: ihre Antwort und die Angaben, zu denen
-     * sie gehört. Sie gilt weiter, solange sich daran nichts ändert.
-     */
-    aiGlass?: { fields: GlassFields; input: WineForGlass } | null;
   };
+  /**
+   * Hat die KI das Glas des gespeicherten oder gemerkten Weins gewählt: ihre Antwort und die
+   * Angaben, zu denen sie gehört. Sie gilt weiter, solange sich daran nichts ändert.
+   */
+  aiGlass?: { fields: GlassFields; input: WineForGlass } | null;
   /** Signierte Adressen der Fotos, die der Server schon kennt (Pfad → Adresse) */
   photoUrls?: Record<string, string>;
   /**
@@ -213,7 +215,7 @@ export function WineForm(props: WineFormProps) {
   return <Fields key={bfcacheId} {...props} />;
 }
 
-function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar", fromWish: wishAtStart }: WineFormProps) {
+function Fields({ locations, rules, editing, aiGlass, photoUrls, target: kind = "cellar", fromWish: wishAtStart }: WineFormProps) {
   const router = useRouter();
   // Fest wie der übrige Stand beim Öffnen: Verschwindet der Eintrag nach dem Speichern von
   // der Merkliste, bleibt das Formular bis zum Verlassen, was es war.
@@ -267,7 +269,7 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
   const [duplicate, setDuplicate] = useState<DuplicateWine | null>(null);
   // «Gekauft → in den Keller»: Der Wein ist gespeichert, jetzt die Frage zur Merkliste.
   const [stored, setStored] = useState<{ wineId: string } | null>(null);
-  // Der eben gelesene Wein: Zu ihm sucht die App Preis und Bewertung.
+  // Der eben gelesene Wein: Zu ihm sucht die App Preis und Bewertung und, wenn nötig, das Glas.
   const [scanned, setScanned] = useState<{ wine: ScannedWine; run: number } | null>(null);
   const [signed, setSigned] = useState<Record<string, string>>(photoUrls ?? {});
   const saving = pending || done === "saved";
@@ -450,6 +452,7 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
 
     startTransition(async () => {
       let result: SaveWineResult;
+      const glassEntry = knownGlass?.glass_match ?? null;
       const changed = editing
         ? {
             photo: values.photoPath !== start.values.photoPath,
@@ -458,8 +461,8 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
         : undefined;
       try {
         result = wish
-          ? await saveWish({ id: editing?.id ?? null, values, changed })
-          : await saveWine({ id: editing?.id ?? null, values, baseline: start.baseline, changed });
+          ? await saveWish({ id: editing?.id ?? null, values, changed, glassEntry })
+          : await saveWine({ id: editing?.id ?? null, values, baseline: start.baseline, changed, glassEntry });
       } catch (error) {
         unstable_rethrow(error);
         result = { ok: false, errors: {}, message: WINE_MESSAGES.unreachable };
@@ -579,14 +582,37 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
 
   // --- Glas: live aus dem, was gerade im Formular steht (SPEC §7) ---
   const glassInput = glassInputFromForm(values);
-  const aiGlass = editing?.aiGlass;
-  const knownGlass = aiGlass && glassInput && sameGlassInput(aiGlass.input, glassInput) ? aiGlass.fields : null;
+  const web = useWebGlass(scanned, values.color, rules);
+  // Was die KI zu genau diesem Wein gesagt hat: eben im Internet gefunden oder schon gespeichert.
+  const webFields = web.phase === "found" ? glassFieldsFromEntry(web.found.matchedEntry) : null;
+  const knownGlass = !glassInput
+    ? null
+    : web.phase === "found" && sameGlassInput(web.input, glassInput)
+      ? webFields
+      : aiGlass && sameGlassInput(aiGlass.input, glassInput)
+        ? aiGlass.fields
+        : null;
   const recommended = glassInput ? recommendWithKnown(glassInput, rules, knownGlass) : null;
   const manual =
     recommended !== null &&
     isManualChoice({ glass: values.glass, remember: false }, recommended.glass);
   const shownGlass = recommended ? (values.glass !== "" && manual ? values.glass : recommended.glass) : null;
   const target = manual && glassInput ? ruleTarget(glassInput, rules) : null;
+
+  // Nach einem Scan: was die Suche im Internet zum Glas ergeben hat, mit Quellen.
+  const undecided = recommended?.source === "standard" || recommended?.source === "ki";
+  const webNote =
+    web.phase === "searching" && undecided ? (
+      <p className="mt-2 flex items-center gap-3 text-ink-muted">
+        <SpinnerIcon className="size-6 shrink-0" />
+        Das Glas wird im Internet nachgeschlagen …
+      </p>
+    ) : web.phase === "found" && knownGlass === webFields ? (
+      <div className="mt-2">
+        {web.found.reason ? <p>{web.found.reason}</p> : null}
+        <WebSources sources={web.found.sources} suggestions={web.found.suggestions} />
+      </div>
+    ) : null;
 
   const bought = values.sourceType === "gekauft";
   const dirty = !sameFormValues(values, start.pristine);
@@ -1000,6 +1026,23 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
           />
         ) : null}
 
+        {wish && webNote && recommended ? (
+          <Card>
+            <CardTitle>Glas</CardTitle>
+            <div aria-live="polite">
+              {web.phase === "found" ? (
+                <>
+                  <p className="text-xl font-medium">
+                    <GlassName glass={recommended.glass} />
+                  </p>
+                  <p className="text-ink-muted">{describeGlassSource(recommended.source, recommended.match)}</p>
+                </>
+              ) : null}
+              {webNote}
+            </div>
+          </Card>
+        ) : null}
+
         <Card>
           <CardTitle>Wein</CardTitle>
           <div className="mt-3 space-y-4">
@@ -1145,9 +1188,12 @@ function Fields({ locations, rules, editing, photoUrls, target: kind = "cellar",
                       {manual
                         ? `Deine Wahl, empfohlen wäre ${GLASS_SHORT_NAMES[recommended.glass]}`
                         : recommended.source === "standard"
-                          ? "Nicht auf Riedels Liste. Beim Speichern sucht die App das ähnlichste Glas."
+                          ? web.phase === "searching"
+                            ? "Nicht auf Riedels Liste"
+                            : "Nicht auf Riedels Liste. Beim Speichern sucht die App das ähnlichste Glas."
                           : describeGlassSource(recommended.source, recommended.match)}
                     </p>
+                    {webNote}
                   </div>
                   <Button
                     variant="secondary"

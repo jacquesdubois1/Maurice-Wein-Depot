@@ -12,6 +12,7 @@
 // Steuerung für die Prüfläufe (nur von diesem Rechner erreichbar):
 //   POST /__mode   { "scan": "ok" | "many" | "none" | "error" | "quota" | "garbage" | "cut" | "hang",
 //                    "search": wie scan, "info": "ok" | "none" | "error" | "hang", "glass": "ok" | "error" | "hang",
+//                    "glassWeb": wie glass, dazu "garbage",
 //                    "delayMs": 0, "answers": { "scan": {…}, "info": {…}, "glass": {…} } }
 //   POST /__reset  alles zurück auf «ok», Protokoll leeren
 //   GET  /__log    die Aufrufe seit dem letzten Zurücksetzen (ohne Bilddaten)
@@ -106,12 +107,18 @@ const DEFAULTS = {
     matched_entry: "Syrah Alte Welt",
     reason: "Würzig, dunkelfruchtig und kräftig wie ein Syrah aus dem Rhonetal.",
   },
+  // Die Frage nach dem Glas mit Google-Suche.
+  glassWeb: {
+    glass: "syrah_shiraz",
+    matched_entry: "Syrah Alte Welt",
+    reason: "Laut Winzer ein kräftiger, würziger Rotwein mit dunkler Frucht.",
+  },
 };
 
 let state;
 let log;
 function reset() {
-  state = { scan: "ok", search: "ok", info: "ok", glass: "ok", delayMs: 0, answers: {} };
+  state = { scan: "ok", search: "ok", info: "ok", glass: "ok", glassWeb: "ok", delayMs: 0, answers: {} };
   log = [];
 }
 reset();
@@ -137,7 +144,9 @@ function readBody(req) {
 
 /** Welche der Fragen der App ist das? Erkennbar an der verlangten Form der Antwort. */
 function kindOf(body) {
-  if (body?.tools?.some((tool) => tool?.type === "google_search")) return "market";
+  if (body?.tools?.some((tool) => tool?.type === "google_search")) {
+    return /matched_entry/.test(`${JSON.stringify(body.response_format ?? "")}${body.system_instruction}`) ? "glassWeb" : "market";
+  }
   const properties = body?.response_format?.schema?.properties ?? {};
   // Dieselbe Form wie beim Etikett, aber ohne Bild: die Suche nach einem eingetippten Wein.
   if ("wines" in properties) return Array.isArray(body.input) ? "scan" : "search";
@@ -215,6 +224,13 @@ http
       found.steps[0].content[0].annotations = [{ type: "url_citation", url: "https://example.com/barolo", title: "example.com", start_index: 0, end_index: 10 }];
       found.steps.unshift({ type: "google_search_result", call_id: "x", result: [{ search_suggestions: "<a href='https://www.google.com/search?q=barolo'>Barolo Preis</a>" }] });
       return send(res, 200, mode === "none" ? interaction(body.model, "Preis: unbekannt\nBewertung: unbekannt") : found);
+    }
+
+    if (kind === "glassWeb") {
+      const found = interaction(body.model, JSON.stringify(state.answers.glassWeb ?? DEFAULTS.glassWeb));
+      found.steps[0].content[0].annotations = [{ type: "url_citation", url: "https://example.com/wein", title: "example.com", start_index: 0, end_index: 10 }];
+      found.steps.unshift({ type: "google_search_result", call_id: "x", result: [{ search_suggestions: "<a href='https://www.google.com/search?q=wein'>Wein Glas</a>" }] });
+      return send(res, 200, found);
     }
 
     let answer = state.answers[kind] ?? DEFAULTS[kind] ?? {};

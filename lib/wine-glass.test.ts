@@ -166,6 +166,15 @@ describe("Glas beim Speichern", () => {
       });
     });
 
+    it("geht sie dem vor, was die KI zu einem anderen Wein der Sorte gesagt hat", () => {
+      const other = rule({ key: "humagne rouge", label: "Humagne Rouge", glass: "pinot_noir", source: "ki", matched_entry: "Gamay", reason: "Leicht." });
+      expect(recommendWithKnown(HUMAGNE, [other], known)).toMatchObject({ glass: "syrah_shiraz", match: "Syrah Alte Welt" });
+      expect(keptGlass({ ...HUMAGNE, ...known }, [other])).toBe("");
+      // Derselbe Eintrag: die gemerkte Antwort samt Begründung.
+      const same = { ...other, glass: "syrah_shiraz", matched_entry: "Syrah Alte Welt" } as const;
+      expect(recommendWithKnown(HUMAGNE, [same], { ...known, glass_reason: null }).reason).toBe("Leicht.");
+    });
+
     it("gehen Riedels Liste und eigene Regeln vor", () => {
       expect(resolveGlass(BAROLO, { glass: "", remember: false }, [], known).fields.glass_source).toBe("riedel_liste");
       const own = rule({ key: "humagne rouge", label: "Humagne Rouge", glass: "pinot_noir" });

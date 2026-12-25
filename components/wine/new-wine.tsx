@@ -1,3 +1,4 @@
+import { savedAiGlass } from "@/lib/glass-ai";
 import { getLocations } from "@/lib/locations";
 import { signPhotoUrls } from "@/lib/photo-store";
 import { wishToCellarValues } from "@/lib/wine-form";
@@ -39,6 +40,7 @@ export async function NewWine({
           ? { id: wish.id, values: { ...wishToCellarValues(wish, locationIds), glass: keptGlass(wish, rules) } }
           : undefined
       }
+      aiGlass={wish ? savedAiGlass(wish) : null}
       photoUrls={photoUrls}
     />
   );

@@ -101,7 +101,8 @@ nachlädst. Alles andere geht weiter.
    das Rechnungskonto öffnen → «Budgets & alerts» → «Create budget», zum Beispiel 5 US-Dollar im Monat
    mit Meldungen bei 50, 90 und 100 Prozent. Diese Warnung stoppt nichts, sie meldet nur.
 
-**Was es kostet:** Ein Scan kostet mit dem voreingestellten Modell rund einen Rappen. Mehr als
+**Was es kostet:** Ein Scan kostet mit dem voreingestellten Modell rund einen Rappen. Er braucht zwei
+Abfragen (Etikett, Preis) und eine dritte, wenn der Wein nicht auf Riedels Liste steht. Mehr als
 40 Abfragen pro Tag lässt die App nicht zu.
 
 ## 3. Vercel: die App ins Internet stellen

@@ -337,7 +337,8 @@ der SPEC unter seinem Wortlaut.
   eigene Regel, gemerkte KI-Regel, Standard. Kommt `standard` zurück, steht der Wein nirgends;
   dann fragt `saveWine` beim Speichern die KI (siehe unten «Glas von der KI»). `manuell` setzt nur die Oberfläche (Wahl von Hand beim
   einzelnen Wein); solche Weine werden nicht neu berechnet. Den Satz zur Herkunft der Empfehlung
-  liefert `describeGlassSource()`, die Namen der Gläser `GLASS_NAMES`.
+  liefert `describeGlassSource()`, die Namen der Gläser `GLASS_NAMES`. Was die KI zu genau diesem Wein
+  gesagt hat, geht einer KI-Regel vor (`recommendWithKnown`).
 - **Suche in der Liste** (`matchRiedelList`): Appellation, dann Region, dann die Rebsorten
   (Hauptsorte zuerst), dann der Name; die erste Angabe mit einem Treffer entscheidet. In jeder
   Angabe darf jede Art Eintrag stehen («Bordeaux» als Appellation, «Brunello» im Namen); `type`
@@ -407,6 +408,23 @@ Entscheide, die über den Wortlaut der SPEC hinausgehen (21.12.2026, dem Auftrag
   zählt nur, wenn es den Eintrag auf Riedels Liste gibt, und wird dann im Wortlaut der Liste
   angezeigt (`readGlassAnswer`). **Es gilt immer das Glas, das Riedel für diesen Eintrag nennt**,
   auch wenn die KI ein anderes angibt; `alignRule` zieht beim Lesen ältere Regeln nach.
+
+**Glas aus dem Internet** (Wunsch vom 25.12.2026; `searchGlass` in `lib/ai.ts`, `app/api/glass`,
+`lib/web-glass.ts`, `use-web-glass.ts`):
+
+- Nach jedem Scan (Foto oder «Ohne Foto suchen») eines Weins, der weder auf Riedels Liste steht noch
+  unter eine eigene Regel fällt, schlägt Gemini ihn mit der Google-Suche nach und wählt dann den ähnlichsten
+  Eintrag der Liste. Eine gemerkte KI-Regel genügt bei einem Scan nicht. Es gilt immer das Glas des
+  Eintrags; ohne Eintrag zählt die Antwort nicht (`readWebGlass`).
+- Die Suche läuft neben dem Formular (höchstens 20 Sekunden) und hält das Speichern nie auf. Kommt nichts,
+  bleibt es bei der Frage beim Speichern, ohne Internet. Im Glas-Finder genauso, nacheinander.
+- **Googles Bedingungen:** Quellen und Suchvorschläge stehen immer dabei (`WebSources`), und der Text wird
+  nicht gespeichert. Beim Wein steht nur der Eintrag von Riedels Liste (`glassFieldsFromEntry`,
+  `glass_reason` leer), den der Browser als `glassEntry` mitschickt. Es entsteht keine Regel.
+- Die Antwort gilt nur, solange die Angaben im Formular dieselben sind (`sameGlassInput`). Gespeicherte
+  Weine werden nie nachgeschlagen; «In den Keller» nimmt das Glas der Merkliste mit.
+- Jede Suche zählt zum Tageslimit: Ein Scan braucht damit zwei Abfragen, bei solchen Weinen drei.
+  Mit echtem Gemini noch nicht geprüft.
 
 **Ohne Farbe** (Phase 5/6, `lib/glass-finder.ts`): Auf der Merkliste darf die Farbe fehlen, und der
 Glas-Finder bekommt nur freien Text. Dann wird dieselbe Logik für jede Farbe (und jede Art Wein)
