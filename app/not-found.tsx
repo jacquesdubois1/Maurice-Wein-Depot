@@ -6,13 +6,13 @@ import { buttonClass } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Seite nicht gefunden" };
 
-// Ausserhalb des App-Rahmens, aber mit demselben roten Band oben wie überall.
+// Ausserhalb des App-Rahmens, aber mit demselben weinroten Kopf oben wie überall.
 export default function NotFound() {
   return (
     <div className="flex min-h-dvh flex-col">
       <AppHeader />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-safe-5 py-10">
-        <h1 className="font-serif text-3xl font-medium">
+        <h1 className="text-3xl font-bold">
           Diese Seite gibt es nicht
         </h1>
         <p className="mt-2 mb-6 text-ink-muted">

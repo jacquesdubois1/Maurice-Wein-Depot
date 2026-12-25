@@ -7,5 +7,9 @@ export default function AppErrorPage(props: {
   error: unknown;
   retry: () => void;
 }) {
-  return <ErrorView {...props} />;
+  return (
+    <div className="px-safe-4">
+      <ErrorView {...props} />
+    </div>
+  );
 }

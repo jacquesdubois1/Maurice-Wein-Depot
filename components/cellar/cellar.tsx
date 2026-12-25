@@ -1,5 +1,6 @@
 import { FirstBottle } from "@/components/drawings/first-bottle";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Page } from "@/components/ui/page";
 import { zurichYear } from "@/lib/drinking";
 import { getLocations } from "@/lib/locations";
 import { signPhotoUrls } from "@/lib/photo-store";
@@ -14,14 +15,14 @@ export async function Cellar() {
 
   if (wines.length === 0) {
     return (
-      <div className="mt-4">
+      <Page title="Keller">
         <EmptyState
           title="Noch keine Flasche im Keller"
           visual={<FirstBottle className="w-full" />}
         >
           Sobald du den ersten Wein erfasst, liegt er hier
         </EmptyState>
-      </div>
+      </Page>
     );
   }
 

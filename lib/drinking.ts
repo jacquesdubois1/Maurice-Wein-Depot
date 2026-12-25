@@ -41,3 +41,10 @@ export function drinkWindowText(window: DrinkWindow): string | null {
 export function zurichYear(now: Date = new Date()): number {
   return Number(new Intl.DateTimeFormat("en", { timeZone: "Europe/Zurich", year: "numeric" }).format(now));
 }
+
+/** Das Trinkfenster ganz kurz: vor Beginn «ab 2028», sonst «bis 2035». */
+export function drinkShort(window: DrinkWindow, year: number): string | null {
+  const { from, until } = window;
+  if (from !== null && (year < from || until === null)) return `ab ${from}`;
+  return until === null ? null : `bis ${until}`;
+}

@@ -1,11 +1,12 @@
 import { useId, type ReactNode } from "react";
 
 import { FieldError } from "@/components/ui/field";
+import { CHIP, CHIP_OFF } from "@/components/ui/filter-chips";
 
 /**
  * Auswahl aus wenigen Möglichkeiten, nebeneinander als gleich breite Felder
  * (z. B. Rot / Weiss / Rosé). Dahinter stehen gewöhnliche Auswahlknöpfe: Tastatur
- * und Bedienungshilfen funktionieren wie gewohnt. Eine rote Fläche gleitet zum gewählten Feld.
+ * und Bedienungshilfen funktionieren wie gewohnt. Eine weinrote Fläche gleitet zum gewählten Feld.
  */
 export function ChoiceGroup<T extends string>({
   legend,
@@ -53,7 +54,7 @@ export function ChoiceGroup<T extends string>({
         {chosen >= 0 ? (
           <span
             aria-hidden
-            className="red-glass absolute inset-y-1 left-1 rounded-3xl motion-safe:transition-transform motion-safe:duration-450 motion-safe:ease-spring"
+            className="wine-fill absolute inset-y-1 left-1 rounded-3xl motion-safe:transition-transform motion-safe:duration-450 motion-safe:ease-spring"
             style={{
               width: `calc((100% - 0.5rem - ${options.length - 1} * 0.25rem) / ${options.length})`,
               transform: `translateX(calc(${chosen} * (100% + 0.25rem)))`,
@@ -79,5 +80,41 @@ export function ChoiceGroup<T extends string>({
       </div>
       <FieldError id={`${id}-error`} message={error} />
     </fieldset>
+  );
+}
+
+/** Umschalter über einer Liste («Noch kaufen» / «Gekauft»): zwei runde Knöpfe, einer gilt. */
+export function ChipChoice<T extends string>({
+  legend,
+  options,
+  value,
+  onChange,
+}: {
+  /** Nur für Bedienungshilfen */
+  legend: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div role="radiogroup" aria-label={legend} className="flex flex-wrap gap-2">
+      {options.map((option) => (
+        <label
+          key={option.value}
+          className={`${CHIP} ${CHIP_OFF} flex cursor-pointer items-center has-checked:bg-action has-checked:text-white has-checked:[--press-light:rgb(255_255_255/0.4)] has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink`}
+        >
+          <input
+            type="radio"
+            name={id}
+            value={option.value}
+            checked={option.value === value}
+            onChange={() => onChange(option.value)}
+            className="sr-only"
+          />
+          {option.label}
+        </label>
+      ))}
+    </div>
   );
 }

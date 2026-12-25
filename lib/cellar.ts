@@ -135,6 +135,8 @@ export function filterCellar(wines: readonly CellarWine[], filter: CellarFilter,
 /** Ein Filter, der sich mit einem Tipp setzen und wieder lösen lässt. */
 export type QuickFilter = {
   key: string;
+  /** Die Arten stehen im Keller als farbige Kacheln, der Rest als runde Knöpfe. */
+  category?: WineCategory;
   label: string;
   active: boolean;
   /** Was sich mit dem Tipp ändert: setzen oder, wenn er schon gilt, lösen */
@@ -171,6 +173,7 @@ export function quickFilters(
   return [
     ...categories.map((category) => ({
       key: `art-${category}`,
+      category,
       label: CATEGORY_NAMES[category],
       active: filter.category === category,
       change: { category: filter.category === category ? ("" as const) : category },
@@ -188,6 +191,27 @@ export function quickFilters(
       change: { drink: filter.drink === status ? ("" as const) : status },
     })),
   ];
+}
+
+/** Weine je Art, wie sie die Kacheln zeigen: Suche und übrige Filter zählen mit, die Art nicht. */
+export function categoryCounts(
+  wines: readonly CellarWine[],
+  filter: CellarFilter,
+  year: number,
+): Record<WineCategory, number> {
+  const counts: Record<WineCategory, number> = { rot: 0, weiss: 0, rose: 0, schaum: 0 };
+  for (const wine of filterCellar(wines, { ...filter, category: "" }, year)) counts[categoryOf(wine)] += 1;
+  return counts;
+}
+
+/** So viele Weine stehen höchstens unter «Jetzt trinkreif». */
+export const READY_LIMIT = 3;
+
+/** «Jetzt trinkreif»: Weine mit Flaschen im Trinkfenster, zuerst jene, die bald getrunken sein wollen. */
+export function readyNow(wines: readonly CellarWine[], year: number): CellarWine[] {
+  const ready = (status: DrinkStatus) =>
+    wines.filter((wine) => bottleCount(wine) > 0 && wineDrinkStatus(wine, year) === status);
+  return [...ready("bald"), ...ready("reif")].slice(0, READY_LIMIT);
 }
 
 /** Ist ausser dem Schalter «Ausgetrunkene anzeigen» etwas eingestellt? */

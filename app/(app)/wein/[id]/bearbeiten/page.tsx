@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { PageTitle } from "@/components/ui/card";
 import { Loading } from "@/components/ui/loading";
+import { Page } from "@/components/ui/page";
 import { EditWine } from "@/components/wine/edit-wine";
 
 // Zeit für die Server Actions dieser Seite: Speichern kann die KI nach dem Glas fragen (höchstens 10 Sekunden).
@@ -15,10 +15,9 @@ export default function EditWinePage({ params }: PageProps<"/wein/[id]/bearbeite
     // Der Titel steht schon da, während der Wein lädt; danach zeigt ihn das Formular selbst.
     <Suspense
       fallback={
-        <>
-          <PageTitle>Wein bearbeiten</PageTitle>
+        <Page title="Wein bearbeiten">
           <Loading label="Der Wein wird geladen …" rows={8} />
-        </>
+        </Page>
       }
     >
       <EditWine params={params} />

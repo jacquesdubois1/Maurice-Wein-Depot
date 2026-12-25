@@ -10,22 +10,22 @@ const OFFLINE_PAGE = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f40009">
+<meta name="theme-color" content="#7a1628">
 <meta name="color-scheme" content="only light">
 <title>Keine Verbindung · Maurice Wein-Depot</title>
 <style>
   html { font-size: 93.75%; color-scheme: only light; }
-  body { margin: 0; min-height: 100dvh; background: #faf7f2; color: #1f1a17;
+  body { margin: 0; min-height: 100dvh; background: #ffffff; color: #1f1a17;
     font: 1.125rem/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { background: #f40009; color: #fff; text-align: center;
+  header { background: #7a1628; color: #fff; text-align: center;
     padding: calc(env(safe-area-inset-top) + 1.125rem) 1rem 1.125rem;
-    font: 1.25rem/1.5 ui-serif, Georgia, serif; letter-spacing: 0.04em; }
+    font-size: 1.25rem; font-weight: 700; }
   main { max-width: 36rem; margin: 0 auto; padding: 1.5rem max(1rem, env(safe-area-inset-left)) 2rem; }
-  h1 { font: 500 2rem/1.25 ui-serif, Georgia, serif; margin: 0 0 0.75rem; }
+  h1 { font-size: 2rem; line-height: 1.25; font-weight: 700; margin: 0 0 0.75rem; }
   p { margin: 0 0 1.5rem; }
   a { display: flex; min-height: 3.5rem; align-items: center; justify-content: center;
-    border-radius: 1.75rem; background: #e60008; color: #fff; font-size: 1.25rem;
-    font-weight: 500; text-decoration: none; }
+    border-radius: 1.75rem; background: #8c1a2c; color: #fff; font-size: 1.25rem;
+    font-weight: 600; text-decoration: none; }
   a:focus-visible { outline: 3px solid #1f1a17; outline-offset: 2px; }
 </style>
 </head>

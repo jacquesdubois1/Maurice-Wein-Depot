@@ -105,18 +105,19 @@ check("Sitzungs-Cookie gilt rund 400 Tage", days >= 399, `${days} Tage`);
 console.log("— Tab-Leiste —");
 check(
   "Vier Tabs, Merkliste ganz links",
-  (await page.locator("nav a span").allTextContents()).join(",") === "Merkliste,Keller,Glas-Finder,Einstellungen",
+  (await page.locator("nav a span").allTextContents()).join(",") === "Merkliste,Keller,Gläser,Mehr",
 );
-for (const [label, route, file] of [
-  ["Merkliste", "/merkliste", "04-merkliste"],
-  ["Glas-Finder", "/glas-finder", "05-glas-finder"],
-  ["Einstellungen", "/einstellungen", "06-einstellungen"],
+check("In der Mitte der Scan-Knopf", (await page.locator("nav li").nth(2).getByRole("link", { name: "Scan: Wein erfassen", exact: true }).isVisible()));
+for (const [tab, label, route, file] of [
+  ["Merkliste", "Merkliste", "/merkliste", "04-merkliste"],
+  ["Gläser", "Glas-Finder", "/glas-finder", "05-glas-finder"],
+  ["Mehr", "Einstellungen", "/einstellungen", "06-einstellungen"],
 ]) {
-  await page.locator("nav").getByRole("link", { name: label }).click();
+  await page.locator("nav").getByRole("link", { name: tab, exact: true }).click();
   await page.waitForURL(`${BASE}${route}`);
   await page.getByRole("heading", { level: 1, name: label }).waitFor();
   if (route === "/einstellungen") await page.getByText(EMAIL).waitFor();
-  check(`Tab «${label}» öffnet ${route} und ist aktiv`, (await page.locator('nav a[aria-current="page"]').textContent()).trim() === label);
+  check(`Tab «${tab}» öffnet ${route} und ist aktiv`, (await page.locator('nav a[aria-current="page"]').textContent()).trim() === tab);
   if (route === "/einstellungen") {
     await page.getByText("Uetikon").waitFor({ timeout: 10_000 });
     const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Lagerorte", exact: true }) });
@@ -155,7 +156,7 @@ for (const width of [320, 384, 412]) {
     if (route === "/einstellungen") await narrowPage.getByText("Bern").waitFor();
     await checkRules(narrowPage, `${width} px ${route}`);
   }
-  const labels = await narrowPage.locator("nav a").evaluateAll((links) =>
+  const labels = await narrowPage.locator("nav a:not([data-scan])").evaluateAll((links) =>
     links.map((link) => {
       const span = link.querySelector("span");
       const lineHeight = parseFloat(getComputedStyle(span).lineHeight);

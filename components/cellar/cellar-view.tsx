@@ -1,24 +1,25 @@
 "use client";
 
-import Link from "next/link";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useState } from "react";
 
-import { Bottle } from "@/components/drawings/bottle";
-import { ChevronDownIcon, ChevronRightIcon, GlassIcon } from "@/components/icons";
+import { ChevronDownIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { CategoryTitle } from "@/components/ui/category-title";
-import { CheckboxField, SelectField, TextField } from "@/components/ui/field";
-import { FilterChips } from "@/components/ui/filter-chips";
+import { CheckboxField, SearchField, SelectField } from "@/components/ui/field";
+import { CHIP, CHIP_OFF, FilterChips } from "@/components/ui/filter-chips";
+import { Page } from "@/components/ui/page";
 import { DrinkBadge } from "@/components/wine/drink-badge";
-import { LabelPhoto } from "@/components/wine/label-photo";
+import { WINE_ROW, WineRowLink } from "@/components/wine/wine-row";
 import {
   NO_FILTER,
   bottleCount,
+  categoryCounts,
   cellarHeadline,
   filterCellar,
   filterSummary,
   isNarrowed,
   quickFilters,
+  readyNow,
   stockLine,
   wineDrinkStatus,
   type CellarFilter,
@@ -28,8 +29,9 @@ import {
 import { CATEGORIES, CATEGORY_NAMES, groupByCategory, type WineCategory } from "@/lib/category";
 import { DRINK_STATUSES, DRINK_STATUS_NAMES, type DrinkStatus } from "@/lib/drinking";
 import { GLASS_KEYS, GLASS_SHORT_NAMES, type GlassKey } from "@/lib/glasses";
-import { thumbPath } from "@/lib/photos";
-import { wineKind, wineTitle } from "@/lib/wine-text";
+import { formatBottles, wineKind } from "@/lib/wine-text";
+
+import { CategoryTiles } from "./category-tiles";
 
 /**
  * Die Liste im Keller mit Suche und Filtern. Gefiltert wird im Browser: Die Liste ist
@@ -62,12 +64,12 @@ export function CellarView({
     [chosen, locations],
   );
   const shown = useMemo(() => filterCellar(wines, filter, year), [wines, filter, year]);
-  // Sobald ein Wein ein Foto hat, ist die Spalte links bei allen gleich breit:
-  // So beginnt der Text auf jeder Karte an derselben Stelle.
-  const withPhotos = useMemo(() => wines.some((wine) => wine.label_photo_path), [wines]);
+  const counts = useMemo(() => categoryCounts(wines, filter, year), [wines, filter, year]);
   const headline = cellarHeadline(shown, filter, locations);
   const summary = filterSummary(filter, locations);
   const quick = quickFilters(wines, filter, locations, year);
+  const tiles = quick.flatMap((item) => (item.category ? [{ ...item, category: item.category }] : []));
+  const chips = quick.filter((item) => !item.category);
   const anythingSet = isNarrowed(filter) || filter.showEmpty;
   // Gilt nur ein einziger der runden Knöpfe, löst ihn ein zweiter Tipp: Es braucht kein «zurücksetzen».
   const oneTapAway =
@@ -75,58 +77,58 @@ export function CellarView({
 
   const set = (change: Partial<CellarFilter>) => setChosen((current) => ({ ...current, ...change }));
 
-  function closeKeyboard(event: FormEvent) {
-    // «Suchen» auf der Tastatur: Es gibt nichts abzuschicken, die Tastatur geht zu.
-    event.preventDefault();
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  }
+  // Nur solange nichts eingestellt ist: Wer sucht oder filtert, will nur seine Treffer sehen.
+  const ready = anythingSet ? [] : readyNow(shown, year);
+  const row = (wine: CellarWine, underReady = false) => (
+    <li key={wine.id}>
+      <CellarRow wine={wine} locations={locations} thumbs={thumbs} year={year} ready={underReady} />
+    </li>
+  );
 
   return (
-    <>
-      <p role="status" className="text-lg tabular-nums">
-        {headline.bottles} <span className="text-ink-muted">· {headline.wines}</span>
-      </p>
+    <Page
+      title="Keller"
+      line={
+        <p role="status" className="tabular-nums">
+          {headline.bottles} · {headline.wines}
+        </p>
+      }
+    >
+      <div className="space-y-3">
+        <SearchField value={filter.search} onSearch={(search) => set({ search })} placeholder="Wein suchen" />
 
-      <div className="mt-5 space-y-3">
-        <form role="search" onSubmit={closeKeyboard}>
-          <TextField
-            label="Suche"
-            type="search"
-            enterKeyHint="search"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="Name, Region, Rebsorte"
-            value={filter.search}
-            onChange={(event) => set({ search: event.target.value })}
-            className="[&::-webkit-search-cancel-button]:hidden"
-          />
-        </form>
-
-        <FilterChips
-          chips={quick.map((item) => ({
-            key: item.key,
-            label: item.label,
+        <CategoryTiles
+          tiles={tiles.map((item) => ({
+            category: item.category,
+            count: counts[item.category],
             active: item.active,
             onClick: () => set(item.change),
           }))}
         />
 
-        <button
-          type="button"
-          aria-expanded={filtersOpen}
-          aria-controls={panelId}
-          onClick={() => setFiltersOpen((open) => !open)}
-          className="flex min-h-14 w-full select-none items-center justify-between gap-3 rounded-xl border border-line-strong bg-surface px-4 py-2 text-left text-lg font-medium text-ink transition-colors active:bg-raised"
+        <FilterChips
+          chips={chips.map((item) => ({
+            key: item.key,
+            label: item.label,
+            active: item.active,
+            onClick: () => set(item.change),
+          }))}
         >
-          <span className="min-w-0">
-            {summary.length > 0 ? `Filter: ${summary.join(", ")}` : "Filter"}
-          </span>
-          <ChevronDownIcon
-            className={`size-6 shrink-0 transition-transform ${filtersOpen ? "rotate-180" : ""}`}
-          />
-        </button>
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls={panelId}
+            onClick={() => setFiltersOpen((open) => !open)}
+            className={`${CHIP} inline-flex items-center gap-2 text-left ${CHIP_OFF}`}
+          >
+            <span className="min-w-0">
+              {summary.length > 0 ? `Filter: ${summary.join(", ")}` : "Filter"}
+            </span>
+            <ChevronDownIcon
+              className={`size-6 shrink-0 transition-transform ${filtersOpen ? "rotate-180" : ""}`}
+            />
+          </button>
+        </FilterChips>
 
         {filtersOpen ? (
           <div id={panelId} className="space-y-4 rounded-2xl border border-line bg-surface p-4">
@@ -193,23 +195,18 @@ export function CellarView({
         ) : null}
       </div>
 
+      {ready.length > 0 ? (
+        <section data-ready className="mt-7">
+          <h2 className="text-xl font-bold">Jetzt trinkreif</h2>
+          <ul className="mt-3 space-y-3">{ready.map((wine) => row(wine, true))}</ul>
+        </section>
+      ) : null}
+
       {shown.length > 0 ? (
         groupByCategory(shown).map((group) => (
-          <section key={group.category ?? "ohne"} className="mt-6">
+          <section key={group.category ?? "ohne"} className="mt-7">
             <CategoryTitle title={group.title} count={group.wines.length} />
-            <ul className="mt-3 space-y-3">
-              {group.wines.map((wine) => (
-                <li key={wine.id}>
-                  <WineCard
-                    wine={wine}
-                    locations={locations}
-                    thumbs={thumbs}
-                    year={year}
-                    photoColumn={withPhotos}
-                  />
-                </li>
-              ))}
-            </ul>
+            <ul className="mt-3 space-y-3">{group.wines.map((wine) => row(wine))}</ul>
           </section>
         ))
       ) : (
@@ -224,73 +221,57 @@ export function CellarView({
           </p>
         </div>
       )}
-    </>
+    </Page>
   );
 }
 
-/** Ein Wein in der Liste. Die ganze Karte führt zum Wein. */
-function WineCard({
+/**
+ * Ein Wein in der Liste. Rechts steht die Zahl der Flaschen. Liegt der Wein an mehreren Orten,
+ * steht darunter, wie viele wo, dazu die Trinkreife, falls sie bekannt ist.
+ */
+function CellarRow({
   wine,
   locations,
   thumbs,
   year,
-  photoColumn,
+  ready,
 }: {
   wine: CellarWine;
   locations: CellarLocation[];
   thumbs: Record<string, string>;
   year: number;
-  photoColumn: boolean;
+  /** Steht die Zeile unter «Jetzt trinkreif»? Dann sagt es schon der Titel. */
+  ready: boolean;
 }) {
-  const empty = bottleCount(wine) === 0;
+  const count = bottleCount(wine);
   const status = wineDrinkStatus(wine, year);
-  const thumb = wine.label_photo_path ? thumbPath(wine.label_photo_path) : null;
-  const bottle = <Bottle color={wine.color} label={wineKind(wine)} className="h-28" />;
+  const places = locations.filter((location) => bottleCount(wine, location.id) > 0).length;
   return (
-    <Link
-      href={`/wein/${wine.id}`}
-      className="flex gap-4 rounded-2xl border border-line bg-surface p-4 shadow-card transition-colors active:bg-raised"
-    >
-      {photoColumn ? (
-        <div className="flex w-20 shrink-0 justify-center">
-          {thumb ? (
-            // Das Bild schmückt nur: Der Name des Weins steht daneben.
-            <LabelPhoto
-              key={thumb}
-              path={thumb}
-              url={thumbs[thumb]}
-              alt=""
-              sizes="80px"
-              fit="cover"
-              className="h-28 w-20 rounded-xl"
-              fallback={bottle}
-            />
-          ) : (
-            bottle
-          )}
-        </div>
-      ) : (
-        bottle
-      )}
-      <div className="min-w-0 flex-1">
-        {wine.producer ? <p className="text-ink-muted">{wine.producer}</p> : null}
-        <h3 className="text-xl font-medium">{wineTitle(wine)}</h3>
-        <p className={`mt-1 tabular-nums ${empty ? "text-ink-muted" : ""}`}>
-          {stockLine(wine, locations)}
-        </p>
-        <p className="mt-1 flex gap-2 text-ink-muted">
-          <GlassIcon className="h-7 w-6 shrink-0" />
-          <span className="min-w-0">{GLASS_SHORT_NAMES[wine.glass]}</span>
-        </p>
-        {status ? (
+    <div className={`flex ${WINE_ROW}`}>
+      <WineRowLink
+        href={`/wein/${wine.id}`}
+        wine={wine}
+        kind={wineKind(wine)}
+        thumbs={thumbs}
+        aside={
+          count > 0 ? (
+            <p className="shrink-0 pr-4 font-bold whitespace-nowrap tabular-nums">
+              <span aria-hidden>{count} Fl.</span>
+              <span className="sr-only">{formatBottles(count)}</span>
+            </p>
+          ) : null
+        }
+      >
+        {places !== 1 ? (
+          <p className="leading-6 text-ink-muted tabular-nums">{stockLine(wine, locations)}</p>
+        ) : null}
+        {status && !(ready && status === "reif") ? (
           // «Bald trinken» ist die Zeile, die zum Handeln auffordert: Sie steht in Tinte.
           <p className={status === "bald" ? "font-medium" : "text-ink-muted"}>
             <DrinkBadge status={status} />
           </p>
         ) : null}
-      </div>
-      {/* Die Karte führt weiter zur Ansicht des Weins. */}
-      <ChevronRightIcon className="-mr-2 -ml-2 size-6 shrink-0 self-center text-ink-muted" />
-    </Link>
+      </WineRowLink>
+    </div>
   );
 }

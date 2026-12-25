@@ -1,13 +1,13 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
 
-import { AlertIcon, ChevronDownIcon } from "@/components/icons";
+import { AlertIcon, ChevronDownIcon, SearchIcon } from "@/components/icons";
 
 // Eingabefelder mit Beschriftung, Erläuterung und Fehlermeldung. Alle Felder sind
 // 56 px hoch und gleich breit; die Erläuterung steht über dem Feld, damit die
 // Bildschirmtastatur sie nicht verdeckt.
 
 const FIELD_BASE =
-  "block w-full rounded-xl border border-line-strong bg-surface px-4 text-lg text-ink placeholder:text-ink-muted disabled:bg-paper aria-invalid:border-danger";
+  "block w-full rounded-xl border border-line-strong bg-surface px-4 text-lg text-ink placeholder:text-ink-muted disabled:bg-raised aria-invalid:border-danger";
 
 export const FIELD_CLASS = `${FIELD_BASE} min-h-14`;
 
@@ -193,5 +193,43 @@ export function CheckboxField({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** Suche über einer Liste: rund, mit Lupe. Die Beschriftung hören nur Bedienungshilfen. */
+export function SearchField({
+  value,
+  onSearch,
+  placeholder,
+}: {
+  value: string;
+  onSearch: (value: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <form
+      role="search"
+      className="relative"
+      onSubmit={(event) => {
+        // «Suchen» auf der Tastatur: Es gibt nichts abzuschicken, die Tastatur geht zu.
+        event.preventDefault();
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      }}
+    >
+      <SearchIcon className="pointer-events-none absolute inset-y-0 left-5 my-auto size-6 text-ink-muted" />
+      <input
+        type="search"
+        aria-label="Suche"
+        enterKeyHint="search"
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onSearch(event.target.value)}
+        className="block min-h-14 w-full appearance-none rounded-full bg-raised pr-5 pl-14 text-lg text-ink placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden"
+      />
+    </form>
   );
 }

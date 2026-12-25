@@ -4,7 +4,7 @@ import { MinusIcon, PlusIcon } from "@/components/icons";
 import { FIELD_CLASS } from "@/components/ui/field";
 
 const STEP_BUTTON_BASE =
-  "inline-flex shrink-0 select-none items-center justify-center press clear-glass rounded-full border border-line-strong text-ink disabled:cursor-not-allowed disabled:border-line disabled:shadow-none disabled:text-ink-muted/50";
+  "inline-flex shrink-0 select-none items-center justify-center press bg-surface rounded-full border border-line-strong text-ink disabled:cursor-not-allowed disabled:border-line disabled:text-ink-muted/50";
 
 /** Runder Knopf für «−» und «+»: 56 px, gut mit dem Daumen zu treffen. */
 export const STEP_BUTTON = `${STEP_BUTTON_BASE} size-14`;

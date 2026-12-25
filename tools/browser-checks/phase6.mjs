@@ -155,7 +155,7 @@ console.log("Ohne Anmeldung");
   check("Name, eigenständige Anzeige, Start im Keller",
     manifest.name === "Maurice Wein-Depot" && manifest.short_name === "Wein-Depot" && manifest.display === "standalone" && manifest.start_url === "/",
     JSON.stringify(manifest).slice(0, 200));
-  check("Farben der App: Rot oben, Papier beim Start", manifest.theme_color === "#f40009" && manifest.background_color === "#faf7f2");
+  check("Farben der App: Weinrot oben, Weiss beim Start", manifest.theme_color === "#7a1628" && manifest.background_color === "#ffffff");
   for (const icon of manifest.icons ?? []) {
     const response = await guest.request.get(`${BASE}${icon.src}`);
     const size = await guestPage.evaluate(async (src) => {
@@ -175,7 +175,7 @@ console.log("Ohne Anmeldung");
     theme: document.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
     title: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute("content"),
   }));
-  check("Die Seite verweist auf Manifest und iPhone-Icon", head.manifest === "/manifest.webmanifest" && Boolean(head.apple) && head.theme === "#f40009" && head.title === "Wein-Depot", JSON.stringify(head));
+  check("Die Seite verweist auf Manifest und iPhone-Icon", head.manifest === "/manifest.webmanifest" && Boolean(head.apple) && head.theme === "#7a1628" && head.title === "Wein-Depot", JSON.stringify(head));
   const apple = await guest.request.get(`${BASE}${head.apple}`);
   check("Das iPhone-Icon lädt ohne Login", apple.status() === 200 && apple.headers()["content-type"] === "image/png", String(apple.status()));
   const worker = await guest.request.get(`${BASE}/sw.js`);
@@ -195,7 +195,7 @@ check("Nach dem Login steuert der Service Worker die App", await eventually(() =
 console.log("Glas-Finder: Riedels Liste");
 await page.goto(`${BASE}/glas-finder`);
 await button("Etikett fotografieren").waitFor();
-check("Tab «Glas-Finder» ist hervorgehoben", (await page.locator("nav a[aria-current=page]").textContent())?.trim() === "Glas-Finder");
+check("Tab «Gläser» ist hervorgehoben", (await page.locator("nav a[aria-current=page]").textContent())?.trim() === "Gläser");
 check("Ruhig beim Öffnen: Foto zuerst, Suchfeld und Liste sind nicht im Weg", (await field("Welcher Wein?").count()) === 0 && (await seen(page.locator("section.shadow-card")).count()) === 0);
 await checkRules(page, "Glas-Finder leer");
 await shot("p6-01-glas-finder");

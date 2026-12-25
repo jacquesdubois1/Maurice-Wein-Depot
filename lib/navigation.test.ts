@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { activeTabId, TABS } from "./navigation";
+import { activeTabId, backTarget, scanTarget, TABS } from "./navigation";
 
 describe("Tab-Leiste", () => {
   it("hat genau die vier Bereiche aus der Spezifikation, die Merkliste zuerst", () => {
     expect(TABS.map((tab) => tab.label)).toEqual([
       "Merkliste",
       "Keller",
-      "Glas-Finder",
-      "Einstellungen",
+      "Gläser",
+      "Mehr",
     ]);
   });
 
@@ -31,5 +31,22 @@ describe("Tab-Leiste", () => {
     expect(activeTabId("/weinkarte")).toBeNull();
     expect(activeTabId("/merkliste-alt")).toBeNull();
     expect(activeTabId("/gibt-es-nicht")).toBeNull();
+  });
+
+  it("der Scan-Knopf merkt auf der Merkliste und erfasst sonst im Keller", () => {
+    expect(scanTarget("merkliste").href).toBe("/merkliste/neu");
+    for (const id of ["keller", "glas-finder", "einstellungen", null] as const) {
+      expect(scanTarget(id).href).toBe("/wein/neu");
+    }
+  });
+});
+
+describe("Weg zurück im Kopf", () => {
+  it("steht nur auf der Seite eines Weins", () => {
+    expect(backTarget("/wein/0b0e7a52")).toMatchObject({ href: "/", name: "Zum Keller" });
+    expect(backTarget("/merkliste/0b0e7a52")).toMatchObject({ href: "/merkliste", name: "Zur Merkliste" });
+    for (const path of ["/", "/merkliste", "/wein/neu", "/merkliste/neu", "/wein/0b0e7a52/bearbeiten", "/einstellungen"]) {
+      expect(backTarget(path)).toBeNull();
+    }
   });
 });

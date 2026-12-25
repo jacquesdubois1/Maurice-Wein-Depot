@@ -7,7 +7,9 @@ import {
   filterCellar,
   filterSummary,
   isNarrowed,
+  categoryCounts,
   quickFilters,
+  readyNow,
   searchWords,
   sortCellar,
   stockLine,
@@ -326,5 +328,27 @@ describe("Kategorie Champagner", () => {
     const brut = { ...still, id: "brut", sparkling: true };
     expect(ids(filterCellar([still, brut], { ...NO_FILTER, category: "schaum" }, 2026))).toEqual(["brut"]);
     expect(ids(filterCellar([still, brut], { ...NO_FILTER, category: "weiss" }, 2026))).toEqual(["arvine"]);
+  });
+});
+
+describe("Kacheln und «Jetzt trinkreif»", () => {
+  const at = (count: number) => [{ locationId: UETIKON.id, count }];
+  const red = wine({ id: "r", name: "Rot", stock: at(1) });
+  const white = wine({ id: "w", name: "Weiss", color: "weiss", stock: at(2) });
+  const empty = wine({ id: "e", name: "Leer", color: "rose", stock: at(0) });
+
+  it("zählt Weine je Art, unabhängig von der gewählten Art", () => {
+    const counts = { rot: 1, weiss: 1, rose: 0, schaum: 0 };
+    expect(categoryCounts([red, white, empty], NO_FILTER, 2026)).toEqual(counts);
+    expect(categoryCounts([red, white, empty], { ...NO_FILTER, category: "rot" }, 2026)).toEqual(counts);
+    expect(categoryCounts([red, white], { ...NO_FILTER, search: "weiss" }, 2026)).toMatchObject({ rot: 0, weiss: 1 });
+  });
+
+  it("zeigt höchstens drei, «Bald trinken» zuerst, nie Ausgetrunkene", () => {
+    const ripe = (id: string) => wine({ id, name: id, info_drink_from: 2020, info_drink_until: 2035, stock: at(1) });
+    const soon = wine({ id: "bald", name: "bald", info_drink_from: 2015, info_drink_until: 2026, stock: at(1) });
+    const gone = { ...soon, id: "weg", stock: at(0) };
+    const later = wine({ id: "lagern", name: "lagern", info_drink_from: 2030, info_drink_until: 2040, stock: at(1) });
+    expect(ids(readyNow([ripe("a"), gone, later, red, ripe("b"), soon, ripe("c")], 2026))).toEqual(["bald", "a", "b"]);
   });
 });

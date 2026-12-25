@@ -21,7 +21,7 @@ export function ErrorView({
 
   return (
     <div className="mx-auto max-w-md py-10">
-      <h1 className="font-serif text-3xl font-medium">
+      <h1 className="text-3xl font-bold">
         {offline ? "Keine Verbindung" : "Das hat nicht geklappt"}
       </h1>
       <p className="mt-2 mb-6 text-ink-muted">

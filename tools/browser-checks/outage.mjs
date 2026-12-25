@@ -53,7 +53,7 @@ try {
   check("Verständlicher Hinweis mit «Nochmals versuchen»", await page.getByRole("button", { name: "Nochmals versuchen" }).isVisible());
   check(
     "Kopfzeile und Tab-Leiste bleiben stehen",
-    (await page.locator("header").isVisible()) && (await page.locator("nav a").count()) === 4,
+    (await page.locator("header").isVisible()) && (await page.locator("nav a:not([data-scan])").count()) === 4,
   );
   await checkRules(page, "Fehleranzeige");
   await screenshot(page, "stoerung");

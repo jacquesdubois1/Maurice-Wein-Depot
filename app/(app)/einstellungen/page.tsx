@@ -6,8 +6,9 @@ import { InstallHint } from "@/components/settings/install-hint";
 import { Locations, Rules } from "@/components/settings/settings-data";
 import { TextSizeChoice } from "@/components/settings/text-size";
 import { buttonClass } from "@/components/ui/button";
-import { Card, CardTitle, PageTitle } from "@/components/ui/card";
+import { Card, CardTitle } from "@/components/ui/card";
 import { Loading } from "@/components/ui/loading";
+import { Page } from "@/components/ui/page";
 import { requireUser } from "@/lib/auth";
 
 import { LogoutButton } from "./logout-button";
@@ -16,9 +17,8 @@ export const metadata: Metadata = { title: "Einstellungen" };
 
 export default function EinstellungenPage() {
   return (
-    <div className="space-y-5">
-      <PageTitle>Einstellungen</PageTitle>
-
+    <Page title="Einstellungen">
+      <div className="space-y-5">
       {/* Zuoberst: Wem die Schrift zu klein ist, soll nicht danach suchen müssen. */}
       <Card>
         <CardTitle>Schriftgrösse</CardTitle>
@@ -67,7 +67,8 @@ export default function EinstellungenPage() {
         </div>
         <LogoutButton />
       </Card>
-    </div>
+      </div>
+    </Page>
   );
 }
 

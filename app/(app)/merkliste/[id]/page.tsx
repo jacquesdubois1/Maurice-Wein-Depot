@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { BackLink } from "@/components/ui/back-link";
 import { Loading } from "@/components/ui/loading";
+import { Page } from "@/components/ui/page";
 import { WishDetail } from "@/components/wishlist/wish-detail";
 
 // Zeit für die Server Actions dieser Seite: «Wein-Info ergänzen» fragt die KI (höchstens 20 Sekunden).
@@ -14,10 +14,10 @@ export default function WishPage({ params }: PageProps<"/merkliste/[id]">) {
   return (
     <Suspense
       fallback={
-        <>
-          <BackLink href="/merkliste">Zur Merkliste</BackLink>
+        // Der weinrote Kopf ist schon so hoch wie mit der Flasche.
+        <Page hero={<div className="h-52 short:h-40" />}>
           <Loading label="Der Wein wird geladen …" rows={8} />
-        </>
+        </Page>
       }
     >
       <WishDetail params={params} />

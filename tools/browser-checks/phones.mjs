@@ -30,7 +30,8 @@ import {
 // Kleines, übliches und grosses Samsung (Breite 320 / 360 / 480 px).
 const PHONES = ["Galaxy S9+", "Galaxy S24", "Galaxy A55"];
 const SHOT_PHONE = "Galaxy S24";
-const TABS = ["Merkliste", "Keller", "Glas-Finder", "Einstellungen"];
+// Wort in der Leiste und Titel der Seite
+const TABS = [["Merkliste", "Merkliste"], ["Keller", "Keller"], ["Gläser", "Glas-Finder"], ["Mehr", "Einstellungen"]];
 
 const CELLAR_EMAIL = process.env.SEED_EMAIL ?? "keller@example.com";
 const CELLAR_PASSWORD = process.env.SEED_PASSWORD ?? "nur-lokal-zum-testen";
@@ -45,7 +46,7 @@ const chrome = (page) =>
   page.evaluate(() => {
     const header = document.querySelector("header");
     const nav = document.querySelector("nav");
-    const labels = [...nav.querySelectorAll("a span")];
+    const labels = [...nav.querySelectorAll("a:not([data-scan]) span")];
     return {
       viewport: { width: window.innerWidth, height: window.innerHeight },
       headerPosition: getComputedStyle(header).position,
@@ -53,13 +54,13 @@ const chrome = (page) =>
       navBottom: Math.round(nav.getBoundingClientRect().bottom),
       navHeight: Math.round(nav.getBoundingClientRect().height),
       oneLine: labels.every((label) => label.getClientRects().length === 1),
-      tabHeights: [...nav.querySelectorAll("a")].map((a) => Math.round(a.getBoundingClientRect().height)),
+      tabHeights: [...nav.querySelectorAll("a:not([data-scan])")].map((a) => Math.round(a.getBoundingClientRect().height)),
       headerColor: getComputedStyle(header).backgroundColor,
       navColor: getComputedStyle(nav).backgroundColor,
       activeTabColors: [...nav.querySelectorAll('a[aria-current="page"]')].map((a) => getComputedStyle(a).color),
       // Nicht nur die Farbe: Der aktive Tab ist kräftiger gesetzt und sein Symbol getönt.
-      tabWeights: [...nav.querySelectorAll("a")].map((a) => `${a.getAttribute("aria-current") ? "aktiv" : "andere"} ${getComputedStyle(a).fontWeight}`),
-      tintedIcons: [...nav.querySelectorAll("a")].filter((a) => a.querySelector("svg [fill-opacity]")).map((a) => a.getAttribute("aria-current") ?? "kein"),
+      tabWeights: [...nav.querySelectorAll("a:not([data-scan])")].map((a) => `${a.getAttribute("aria-current") ? "aktiv" : "andere"} ${getComputedStyle(a).fontWeight}`),
+      tintedIcons: [...nav.querySelectorAll("a:not([data-scan])")].filter((a) => a.querySelector("svg [fill-opacity]")).map((a) => a.getAttribute("aria-current") ?? "kein"),
     };
   });
 
@@ -84,7 +85,8 @@ const drawing = (page) =>
 
 // --- Helfer für den Keller mit Weinen ---------------------------------------------------------
 const seen = (locator) => locator.filter({ visible: true });
-const cellarCards = (page) => page.getByRole("main").getByRole("listitem").getByRole("link");
+// Ohne «Jetzt trinkreif»: Dort stehen Weine, die weiter unten nochmals kommen.
+const cellarCards = (page) => page.locator("main section:not([data-ready]) li").getByRole("link");
 const cellarHeadline = async (page) =>
   (await page.getByRole("status").filter({ hasText: /Flaschen?( in \S+)? · \d+ Weine?/ }).textContent())
     .replace(/\s+/g, " ")
@@ -171,23 +173,23 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     await checkRules(page, `${title} · Keller mit Weinen`);
     await snap("keller-weine");
 
-    const add = link("Wein erfassen");
-    const columnRight = await page.evaluate(() => {
-      const main = document.querySelector("main");
-      return Math.round(main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight));
-    });
-    const addBox = await position(add);
-    const gap = addBox.freeBottom - addBox.bottom;
+    const add = link("Scan: Wein erfassen");
+    const scan = async () => {
+      const box = await add.boundingBox();
+      const bar = await page.locator("nav").boundingBox();
+      return { middle: Math.round(box.x + box.width / 2 - bar.x - bar.width / 2), top: Math.round(box.y), bottom: Math.round(box.y + box.height), height: box.height, width: box.width, barTop: Math.round(bar.y) };
+    };
+    const addBox = await scan();
     check(
-      `${title} · «Wein erfassen» steht unten rechts über der Tab-Leiste`,
-      addBox.free && Math.abs(addBox.right - columnRight) <= 1 && gap >= px(8) - 0.5 && gap <= 24 && addBox.height >= px(48) - 0.5,
-      `${JSON.stringify(addBox)}, Spalte bis ${columnRight}`,
+      `${title} · Scan-Knopf: in der Tab-Leiste ungefähr in der Mitte, gross genug, ragt wenig hinaus`,
+      Math.abs(addBox.middle) <= 40 && addBox.height >= px(48) - 0.5 && addBox.width >= px(48) && addBox.barTop - addBox.top <= 16 && addBox.bottom <= profile.viewport.height,
+      JSON.stringify(addBox),
     );
     await scrollToEnd(page);
     const lastCard = await position(cellarCards(page).last());
-    const addAtEnd = await position(add);
+    const addAtEnd = await scan();
     check(
-      `${title} · Der Knopf bleibt beim Rollen stehen, die letzte Karte kommt an ihm vorbei`,
+      `${title} · Der Scan-Knopf bleibt beim Rollen stehen, die letzte Karte kommt an ihm vorbei`,
       addAtEnd.bottom === addBox.bottom && lastCard.bottom <= addAtEnd.top,
       `Karte bis ${lastCard.bottom}, Knopf ab ${addAtEnd.top}`,
     );
@@ -227,11 +229,12 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     );
 
     // --- Filter ---
-    await button("Weiss").tap();
-    check(`${title} · Ein Tipp auf «Weiss» filtert`, await eventually(async () => (await cellarHeadline(page)) !== before && (await button("Weiss").getAttribute("aria-pressed")) === "true"), await cellarHeadline(page));
+    const white = seen(page.getByRole("button", { name: /^Weiss \d+ Weine?/ }));
+    await white.tap();
+    check(`${title} · Ein Tipp auf «Weiss» filtert`, await eventually(async () => (await cellarHeadline(page)) !== before && (await white.getAttribute("aria-pressed")) === "true"), await cellarHeadline(page));
     await checkRules(page, `${title} · Keller mit einem Tipp gefiltert`);
     await snap("keller-schnellfilter");
-    await button("Weiss").tap();
+    await white.tap();
     check(`${title} · Der zweite Tipp löst den Filter`, await eventually(async () => (await cellarHeadline(page)) === before), await cellarHeadline(page));
 
     await button("Filter").tap();
@@ -239,16 +242,12 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     const narrowed = await eventually(async () => / in Bern · /.test(await cellarHeadline(page)));
     check(`${title} · Filter «Bern»: Oben steht die Zahl der Flaschen an diesem Ort`, narrowed, await cellarHeadline(page));
     await checkRules(page, `${title} · Keller mit offenem Filter`);
-    // Der runde Knopf läge über den Feldern: Solange der Filter offen ist, tritt er zur Seite.
-    check(`${title} · Offener Filter: «Wein erfassen» verdeckt die Felder nicht`, !(await add.isVisible()));
     await snap("keller-filter");
     await button("Suche und Filter zurücksetzen").tap();
     await button("Filter").tap();
-    check(`${title} · Filter zu: «Wein erfassen» ist wieder da`, await add.isVisible());
     check(`${title} · «Zurücksetzen» zeigt wieder alle Flaschen`, (await cellarHeadline(page)) === before, await cellarHeadline(page));
 
     // --- Ein Wein ---
-    // Links oben antippen: Rechts unten kann der Knopf «Wein erfassen» über der Karte liegen.
     await cellarCards(page).filter({ hasText: WINE.producer }).tap({ position: { x: 32, y: 32 } });
     await heading(WINE.title).waitFor();
     const minus = button(`Eine Flasche in ${WINE.place} entnehmen`);
@@ -433,7 +432,7 @@ async function cellarWithWines(profile, title, turned, takeShots) {
     // --- Wein erfassen ---
     await link("Zum Keller").tap();
     await cellarReady(page);
-    await link("Wein erfassen").tap();
+    await link("Scan: Wein erfassen").tap();
     await heading("Wein erfassen").waitFor();
     // Seit Phase 4 beginnt «Wein erfassen» mit dem Foto.
     await button("Etikett fotografieren").waitFor();
@@ -492,7 +491,7 @@ check(
   head.viewport,
 );
 check("Inhalt darf bis unter Statusleiste und Gestenbalken (viewport-fit=cover)", head.viewport.includes("viewport-fit=cover"));
-check("Browser-Leiste im Rot der App", head.themeColor.toLowerCase() === "#f40009", head.themeColor);
+check("Browser-Leiste im Weinrot der App", head.themeColor.toLowerCase() === "#7a1628", head.themeColor);
 check("Dunkelmodus des Handys färbt die App nicht um (only light)", head.colorScheme === "only light", head.colorScheme);
 
 const fields = await firstPage.evaluate(() => {
@@ -598,16 +597,16 @@ for (const phone of PHONES) {
     const frame = await chrome(page);
     const colors = await themeColors(page);
     check(
-      `${title} · Rahmen: Band rot, Tab-Leiste helles Glas, nur der aktive Tab rot beschriftet`,
+      `${title} · Rahmen: Kopf weinrot, Tab-Leiste weiss, nur der aktive Tab weinrot beschriftet`,
       frame.headerColor === colors.brand &&
-        (await page.evaluate(() => { const pen = document.createElement("canvas").getContext("2d"); pen.fillStyle = getComputedStyle(document.querySelector("nav")).backgroundColor; pen.fillRect(0, 0, 1, 1); const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data; return Math.min(r, g, b) >= 250 && a >= 0.8 * 255 && a < 255; })) &&
+        frame.navColor === colors.surface &&
         frame.activeTabColors.length === 1 &&
-        frame.activeTabColors[0] === colors.brandStrong,
+        frame.activeTabColors[0] === colors.action,
       `Band ${frame.headerColor}, Leiste ${frame.navColor}, aktiv ${frame.activeTabColors.join(" / ")}`,
     );
     check(
       `${title} · Aktiver Tab hebt sich nicht nur durch die Farbe ab: kräftigere Schrift, getöntes Symbol`,
-      frame.tabWeights.join(",") === "andere 400,aktiv 500,andere 400,andere 400" && frame.tintedIcons.join(",") === "page",
+      frame.tabWeights.join(",") === "andere 400,aktiv 700,andere 400,andere 400" && frame.tintedIcons.join(",") === "page",
       `${frame.tabWeights.join(", ")} · getönt: ${frame.tintedIcons.join(", ")}`,
     );
     check(`${title} · Tab-Leiste sitzt am unteren Rand`, frame.navBottom === frame.viewport.height, JSON.stringify(frame));
@@ -623,8 +622,8 @@ for (const phone of PHONES) {
       check(`${title} · mindestens drei Viertel der Höhe für den Inhalt`, left >= frame.viewport.height * 0.75, `${left} von ${frame.viewport.height}px`);
     }
 
-    for (const tab of TABS) {
-      await page.locator("nav").getByRole("link", { name: tab }).tap();
+    for (const [word, tab] of TABS) {
+      await page.locator("nav").getByRole("link", { name: word, exact: true }).tap();
       await page.getByRole("heading", { level: 1, name: tab }).waitFor({ timeout: 15_000 });
       if (tab === "Keller") await cellarReady(page);
       if (tab === "Einstellungen") await page.getByText(EMAIL).waitFor();
@@ -657,10 +656,10 @@ for (const phone of PHONES) {
       }
       if (tab === "Keller" && !turned) {
         const text = await position(seen(page.getByText("Sobald du den ersten Wein erfasst, liegt er hier")));
-        const add = await position(page.getByRole("link", { name: "Wein erfassen", exact: true }));
+        const add = await position(page.getByRole("link", { name: "Scan: Wein erfassen", exact: true }));
         check(
-          `${title} · Keller: «Wein erfassen» steht unter dem leeren Zustand, nicht darauf`,
-          text.free && add.free && text.bottom <= add.top,
+          `${title} · Keller: Der Scan-Knopf liegt nicht auf dem leeren Zustand`,
+          text.free && text.bottom <= add.top,
           `Text bis ${text.bottom}, Knopf ab ${add.top}`,
         );
       }
@@ -758,7 +757,7 @@ if (brightness(control) > 128) {
   await darkPage.getByRole("button", { name: "Anmelden" }).waitFor();
   const red = await colorAt(darkPage, 20, 20);
   const paper = await colorAt(darkPage, 8, 700);
-  check("Gegenprobe wird abgedunkelt, die App nicht: Kopf bleibt rot", red[0] > 180 && red[1] < 60 && red[2] < 70, red.join(","));
+  check("Gegenprobe wird abgedunkelt, die App nicht: Kopf bleibt weinrot", red[0] > 100 && red[0] < 150 && red[1] < 45 && red[2] < 60, red.join(","));
   check("Gegenprobe wird abgedunkelt, die App nicht: Grund bleibt hell", brightness(paper) > 230, paper.join(","));
   await shot(darkPage, "samsung-s24-dunkelmodus-login");
 }

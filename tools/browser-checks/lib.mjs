@@ -68,7 +68,7 @@ export function summary() {
   if (failed.length > 0) process.exitCode = 1;
 }
 
-/** «#f40009» oder «#fff» so geschrieben, wie der Browser Farben meldet: «rgb(244, 0, 9)». */
+/** «#7a1628» oder «#fff» so geschrieben, wie der Browser Farben meldet: «rgb(122, 22, 40)». */
 function rgb(hex) {
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(hex);
   const long = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
@@ -104,8 +104,9 @@ export const px = (value) => value * SCALE;
 /**
  * Vorgaben aus SPEC §9 in der Darstellung «Normal»: Schrift mindestens 16.9 px (18 px in
  * «Gross»), Antippbares mindestens 45 px hoch (48 px in «Gross»), kein Querscrollen. Dazu zwei Regeln der Gestaltung (CLAUDE.md): keine Schrift fetter
- * als 500, und Rot heisst im Inhalt (<main>) «antippbar oder gewählt»: Es steht nur auf
- * Knöpfen, Links und Auswahlfeldern – nie als Schmuck, auch nicht in einer Zeichnung.
+ * als 700, und Weinrot heisst im Inhalt (<main>) «antippbar oder gewählt»: Es steht nur auf
+ * Knöpfen, Links und Auswahlfeldern – nie als Schmuck, auch nicht in einer Zeichnung. Der Kopf
+ * jeder Seite ([data-frame]) gehört zum Rahmen und ist ausgenommen.
  * Gibt die Verstösse als Liste zurück.
  */
 export async function audit(page) {
@@ -136,7 +137,7 @@ export async function audit(page) {
       const size = parseFloat(style.fontSize);
       if (size < 18 * factor - 0.01) problems.push(`Schrift ${size}px: «${text.slice(0, 40)}»`);
       const weight = Number(style.fontWeight);
-      if (weight > 500) problems.push(`Schrift zu fett (${weight}): «${text.slice(0, 40)}»`);
+      if (weight > 700) problems.push(`Schrift zu fett (${weight}): «${text.slice(0, 40)}»`);
     }
 
     const tappable = "a[href], button, input, select, textarea, [role='button']";
@@ -166,7 +167,7 @@ export async function audit(page) {
     } else {
       const red = new Set([brand, brandStrong, action]);
       for (const el of document.querySelectorAll("main, main *")) {
-        if (!visible(el) || (el.closest("a, button, [role=radiogroup]") && !el.matches("svg *"))) continue;
+        if (!visible(el) || el.matches("[data-frame]") || el.closest("button, [role=radiogroup]") || (el.closest("a") && !el.matches("svg *"))) continue;
         const style = getComputedStyle(el);
         const found = [
           style.color,
@@ -193,7 +194,7 @@ export async function audit(page) {
 export async function checkRules(page, name) {
   const problems = await audit(page);
   check(
-    `${name}: Schrift ≥ 17 px und höchstens 500 fett, Antippbares ≥ 45 px, kein Querscrollen, Rot nur auf Antippbarem`,
+    `${name}: Schrift ≥ 17 px und höchstens 700 fett, Antippbares ≥ 45 px, kein Querscrollen, Rot nur auf Antippbarem`,
     problems.length === 0,
     problems.join(" | "),
   );

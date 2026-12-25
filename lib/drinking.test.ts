@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { drinkStatus, drinkWindowText, zurichYear } from "./drinking";
+import { drinkShort, drinkStatus, drinkWindowText, zurichYear } from "./drinking";
 
 describe("drinkStatus", () => {
   it("ohne Trinkfenster gibt es kein Badge", () => {
@@ -51,5 +51,15 @@ describe("Das laufende Jahr", () => {
     expect(zurichYear(new Date("2026-12-31T23:30:00Z"))).toBe(2027);
     expect(zurichYear(new Date("2026-12-31T22:30:00Z"))).toBe(2026);
     expect(zurichYear(new Date("2026-06-30T12:00:00Z"))).toBe(2026);
+  });
+});
+
+describe("drinkShort", () => {
+  it("nennt vor dem Fenster den Beginn, danach das Ende", () => {
+    expect(drinkShort({ from: 2028, until: 2035 }, 2026)).toBe("ab 2028");
+    expect(drinkShort({ from: 2020, until: 2035 }, 2026)).toBe("bis 2035");
+    expect(drinkShort({ from: 2020, until: null }, 2026)).toBe("ab 2020");
+    expect(drinkShort({ from: null, until: 2030 }, 2026)).toBe("bis 2030");
+    expect(drinkShort({ from: null, until: null }, 2026)).toBeNull();
   });
 });

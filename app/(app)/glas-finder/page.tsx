@@ -3,8 +3,9 @@ import { Suspense } from "react";
 
 import { GlassShelf } from "@/components/drawings/glass-shelf";
 import { Finder } from "@/components/glass-finder/finder";
-import { Card, PageTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Loading } from "@/components/ui/loading";
+import { Page } from "@/components/ui/page";
 import { GlassName } from "@/components/wine/glass-name";
 import { entriesByGlass } from "@/lib/glass-finder";
 
@@ -15,14 +16,13 @@ export const maxDuration = 30;
 
 export default function GlasFinderPage() {
   return (
-    <div>
-      <PageTitle className="mb-1">Glas-Finder</PageTitle>
+    <Page title="Glas-Finder">
       <Suspense fallback={<Loading label="Glas-Finder wird geladen …" rows={2} />}>
         <Finder>
           <SixGlasses />
         </Finder>
       </Suspense>
-    </div>
+    </Page>
   );
 }
 

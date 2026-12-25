@@ -151,11 +151,15 @@ Handy gebaut und dort geprüft.
 - **Keine versteckten Gesten, nichts nur per Hover.** Symbole nie ohne Wort daneben.
 - **Ladezustände sichtbar** (`components/ui/loading.tsx`), **Fehler in normaler Sprache** ohne Fachbegriffe
   (`components/ui/notice.tsx`, `components/error-view.tsx`). Eingaben nach einem Fehler nie verwerfen.
-- Tabs: Merkliste, Keller, Glas-Finder, Einstellungen (`lib/navigation.ts`; Reihenfolge auf Wunsch des
-  Auftraggebers vom 25.12.2026, abweichend von SPEC §8). Die App öffnet weiterhin im Keller.
+- Tabs: Merkliste, Keller, Scan-Knopf, Gläser (Glas-Finder), Mehr (Einstellungen) (`lib/navigation.ts`;
+  Reihenfolge auf Wunsch des Auftraggebers vom 25.12.2026, abweichend von SPEC §8). Die App öffnet weiterhin im Keller.
 - Geprüft wird mit `tools/browser-checks/` bei 320 bis 480 px Breite, hoch und quer.
 
 ## Gestaltung – gilt für jeden Bildschirm
+
+**Seit dem 25.12.2026 gilt «Variante C · Farbkacheln»**, vom Auftraggeber aus drei Vorschlägen nach dem
+Vorbild der Vivino-App gewählt: weinroter Kopf, weisses Blatt mit runden oberen Ecken, farbige
+Kacheln für die Arten, kurze Zeilen, Scan-Knopf in der Mitte. Sie löst das helle Rot vom 22.12. ab.
 
 Am 18.12.2026 nach dem Skill «unslop» überarbeitet (vom Auftraggeber geliefert; unslop by Damir
 Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Oberflächen gedacht sind
@@ -166,11 +170,11 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
 - **Produkt:** Handy-App, mit der der Vater seine Flaschen an zwei Lagerorten im Blick behält, das
   passende seiner sechs Riedel-Gläser findet und sich Entdeckungen merkt.
 - **Charakter:** persönlich, gelassen, genau.
-- **Welt:** Kellerbuch und Flaschenetikett – Etikettenpapier, Tinte, die rote Kapsel am Flaschenhals.
+- **Welt:** Weinrot, weisses Papier, die Flasche im Regal.
 - **Momente** (dort darf es reich werden, sonst nirgends): das fotografierte Etikett jedes Weins
-  (seit Phase 4: gross auf der Wein-Seite, klein auf der Karte im Keller) und die Gläser als Zeichnung. Gebaut sind die Zeichnungen der beiden leeren
+  (gross im weinroten Kopf der Wein-Seite, klein in der Zeile der Liste) und die Gläser als Zeichnung. Gebaut sind die Zeichnungen der beiden leeren
   Zustände – die erste Flasche im Regal (Keller) und die sechs Gläser im Regal (Glas-Finder) – und
-  die stehende Flasche, die auf Karte und Wein-Seite den Platz des Fotos hält, solange ein Wein
+  die gefüllte Flasche (`wine-bottle.tsx`), die in Liste und Wein-Seite den Platz des Fotos hält, solange ein Wein
   keines hat (alle in `components/drawings/`).
 - **Signatur:** der Umriss des Glases – überall dort, wo es um die Wahl des Glases geht, sonst
   nirgends. Gebaut als Reihe der sechs Gläser (`components/drawings/glass-shelf.tsx`). Das
@@ -181,43 +185,43 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
   **Ausnahme Glas-Finder** (22.12.2026): Der Auftraggeber will das Glas dort sehen. Es steht gross
   über seinem Namen (`components/drawings/glass.tsx`); der Name bleibt massgebend.
 
-**Rot und Glas** (Wunsch des Auftraggebers, 22.12.2026; löst «Rot nur oben» vom 18.12. ab)
+**Weinrot**
 
-- Vorbild ist cokephotospot.ch, davon **nur die Stärke des Rots und die Knöpfe** – ausdrücklich ohne
-  Santa, weisses Band und Luftblasen. Auch Logo und Hausschrift von Coca-Cola bleiben draussen.
-- **Rot heisst: antippbar oder gewählt.** `red-glass` für den Hauptknopf und das Gewählte
-  (Filter-Knopf, Fläche der Auswahl), `red-field` für Band und Anmeldung, `brand-strong` für den
-  aktiven Tab. Kein Rot als Schmuck, für Text oder in Zeichnungen (`wine-rot` ist eine andere Farbe).
-- `brand` (#f40009) trägt nur das Logo: Weiss darauf hat 4.33:1. Knöpfe mit Schrift nehmen
-  `red-glass` (mindestens 4.5:1).
-- Nebenknöpfe, «−» und «+»: helles Glas (`clear-glass`) mit dem kräftigen Rand. **Löschen ist nie
-  gefüllt**, sonst sieht es aus wie der Hauptknopf.
+- **Weinrot heisst: antippbar oder gewählt.** `wine-fill` (#8c1a2c) für den Hauptknopf, den Scan-Knopf
+  und das Gewählte, `wine-field` (#7a1628) für den Kopf und die Anmeldung, `action` als Schriftfarbe für
+  den aktiven Tab und «Gekauft». Im Inhalt kein Weinrot als Schmuck (`wine-rot` ist die Farbe des Weins).
+- Nebenknöpfe, «−» und «+»: weiss (`surface`) mit dem kräftigen Rand. **Löschen ist nie gefüllt**, sonst
+  sieht es aus wie der Hauptknopf.
+- **Ein gefüllter Knopf pro Bildschirm:** Steht auf der Seite ein Hauptknopf (Klasse `main-button`), ist der
+  Scan-Knopf nur umrandet (Variante `busy:` in `app/globals.css`).
+- **Farben der Arten:** kräftig auf den Kacheln (`tile-*`), zart hinter Foto und Flasche (`tint-*`). Nur dafür.
 - **Antippen** (`press`): Der Knopf gibt nach (0.96), beim Loslassen läuft ein Lichtkreis darüber.
-  Bei der Auswahl (`ChoiceGroup`) gleitet die rote Fläche zum gewählten Feld. Mit «Bewegung
+  Bei der Auswahl (`ChoiceGroup`) gleitet die weinrote Fläche zum gewählten Feld. Mit «Bewegung
   reduzieren» bleibt nur das Aufhellen. `TapFeedback` nicht entfernen: Ohne einen Zuhörer für
   Berührungen zeigt Safari auf dem iPhone `:active` nicht.
 
 **Rahmen**
 
-- Das Band steht auf jedem Bildschirm oben, auch ausserhalb des App-Rahmens: Fehlerseite und
-  «Seite nicht gefunden» nehmen dafür `AppHeader`; die Anmeldung hat das grosse rote Feld.
-- Tab-Leiste unten: helles Glas (95 % deckend, damit die Wörter lesbar bleiben) mit Haarlinie; aktiver Tab rot auf der Stufe `raised`, die anderen in
-  `ink-muted`. Der aktive Tab hebt sich nicht nur durch die Farbe ab (Rot und Grau sind etwa gleich
-  hell): Sein Wort steht in 500 statt 400, sein Symbol ist getönt (`filled` in `components/icons.tsx`).
-- Das Logo bleibt, wie es ist: weiss auf rotem Feld (`components/brand/wordmark.svg`). Nicht umfärben.
+- **Jede Seite ist ein `<Page>`** (`components/ui/page.tsx`): Titel und eine Zeile stehen im weinroten Kopf,
+  der Inhalt auf dem weissen Blatt, das ihn überlappt. `hero` ersetzt den Titel (Wein-Seite).
+- Darüber bleibt die Kopfzeile stehen: Logo, auf Unterseiten eines Weins «‹ Keller» oder
+  «‹ Merkliste» (`backTarget`). Sie liegt im Layout und nicht in der Seite, weil Next verlassene Seiten
+  unsichtbar im Dokument behält. Fehlerseite und «Seite nicht gefunden» nehmen `AppHeader`.
+- Tab-Leiste unten: weiss mit Haarlinie, in der Mitte der runde Scan-Knopf (öffnet auf der Merkliste
+  «Wein merken», sonst «Wein erfassen»; so heisst er auch für Vorleseprogramme). Der aktive Tab hebt sich nicht nur
+  durch die Farbe ab: Sein Wort steht in 700 statt 400, sein Symbol ist getönt (`filled` in `components/icons.tsx`).
+- Das Logo bleibt, wie es ist: weiss auf Weinrot (`components/brand/wordmark.svg`). Nicht umfärben.
 
 **Regeln**
 
 - **Farbe:** eine neutrale, warm getönte Reihe (`paper`, `surface`, `raised`, `ink`, `ink-muted`),
-  dazu Rot als einziger Akzent (oben, «Rot und Glas»). Einzige andere Farbe im Inhalt ist der Wein in
-  den Zeichnungen (unten). Trennlinien und
+  dazu Weinrot als Akzent und die Farben der Arten (oben, «Weinrot»), Gold nur für den Stern der Bewertung (`star`). Trennlinien und
   Kartenränder sind Haarlinien (`line`); nur Eingabefelder und Nebenknöpfe haben den kräftigeren
   Rand `line-strong` (Kontrast). Bedeutungsfarben nur für Bedeutung (`danger`), nie als Schmuck.
-  Verläufe, Lichtkante und roter Schatten nur in den drei Bausteinen `red-field`, `red-glass`,
-  `clear-glass` – sonst nirgends. «bitte prüfen» (Phase 4) steht als Wort in
+  Verläufe nur in den gezeichneten Flaschen, Schatten nur unter Scan-Knopf und Hinweisen. «bitte prüfen» (Phase 4) steht als Wort in
   `ink-muted` rechts neben der Beschriftung des Felds (SPEC §6: «dezent markieren») – kein Kasten,
   keine Farbe.
-- **Schrift:** Open Sans für die Oberfläche, Source Serif 4 nur für Seitentitel. Gewichte 400 und 500,
+- **Schrift:** Figtree für alles. Gewichte 400, 600 (`font-medium`) und 700 (Titel und Weinnamen),
   nichts Fetteres. Rangfolge über Grösse und Farbe. Keine Versalien mit Sperrung, kein Kursiv.
   Zahlen (Jahrgang, Bestand, CHF) mit `tabular-nums` und überall im gleichen Format.
   Überschriften brechen ausgeglichen um, Absätze ohne einzelnes Wort in der letzten Zeile
@@ -227,15 +231,14 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
   zwischen Gruppen. Text beginnt links auf einer Linie.
 - **Symbole:** eigener Satz in `components/icons.tsx`, immer 24 px (`size-6`), Strich 1.75, in der
   Farbe des Textes daneben. Kein Symbol als Schmuck (vor Überschriften, über leeren Zuständen, vor
-  Listenzeilen). Der Winkel nach rechts am Ende einer Karte in Keller und Merkliste ist kein Schmuck:
-  Er sagt, dass die Karte weiterführt. Auswahlfelder tragen statt dem Pfeil des Systems den eigenen
+  Listenzeilen). Auswahlfelder tragen statt dem Pfeil des Systems den eigenen
   Winkel nach unten (`SelectField`), damit sie auf jedem Handy wie die Textfelder aussehen. Neben Text, der umbrechen kann: `h-7 w-6` statt `size-6` – der Kasten ist dann so
   hoch wie eine Zeile, das Symbol sitzt mittig auf der ersten (Beispiel `components/ui/notice.tsx`).
 - **Texte:** keine Ausrufezeichen, keine Werbesprache. Überschriften, Beschriftungen, Knöpfe und
   einzeilige Erläuterungen ohne Schlusspunkt; nur Text aus mehreren Sätzen und Meldungen behalten
   ihre Punkte. Überschriften nennen die Sache mit den Wörtern des Produkts (Flasche, Lagerort, Glas).
 - **Ecken:** Knöpfe rund (28 px, bei einer Zeile ein Halbkreis), Eingabefelder 12 px (`rounded-xl`),
-  Karten 16 px (`rounded-2xl`).
+  Karten 16 px (`rounded-2xl`), Zeilen und Kacheln 20 bis 22 px, das weisse Blatt oben 28 px.
 - **Leere Zustände:** `components/ui/empty-state.tsx` – eine Zeile, was fehlt, eine, wie es sich füllt,
   linksbündig. Ein Bild nur, wenn es etwas über den Inhalt zeigt (`visual`); die Merkliste hat
   bewusst keines.
@@ -243,16 +246,16 @@ Sokolovsky, @heydamir, CC BY 4.0). Wo dessen Richtwerte für dichte Desktop-Ober
   so stark wie bei den Symbolen und unabhängig von der Grösse (`line.ts`). Dazu höchstens eine
   Farbfläche, und die bedeutet etwas: der Wein im Glas, die Kapsel der Flasche (`wine-rot`,
   `wine-weiss`, `wine-rose`). Was gezeichnet
-  ist, steht oder liegt auf einer Linie – dem Regalbrett. Keine Schatten, keine Verläufe, kein
-  Rot der Marke, kein Text in der Zeichnung. Neue Zeichnungen nur für Dinge, die es in diesem
+  ist, steht oder liegt auf einer Linie – dem Regalbrett. Kein Text in der Zeichnung. **Ausnahme** seit
+  «Variante C»: `wine-bottle.tsx` ist gefüllt, mit Verlauf und ohne Strich. Neue Zeichnungen nur für Dinge, die es in diesem
   Keller wirklich gibt.
 - **Bewegung:** eine Kurve (`--default-transition-timing-function`), 150 ms; die federnde Kurve nur für die
   gleitende Auswahl und das Symbol des neuen Tabs. Antippen: `press` (oben). Nichts läuft in
   Schleife ausser dem Ladekreis. Übergänge immer benennen (`transition-colors`), nie `transition-all`.
 
-**Nachgemessen** wird davon nur ein Teil (`tools/browser-checks/`): Schriftgewicht höchstens 500 und
-Rot im Inhalt nur auf Antippbarem, nie in einer Zeichnung – auf jedem
-geprüften Bildschirm (`lib.mjs`); der Rahmen (Band rot, Leiste hell, aktiver Tab rot) und dass die Zeichnungen in ihre Karte
+**Nachgemessen** wird davon nur ein Teil (`tools/browser-checks/`): Schriftgewicht höchstens 700 und
+Weinrot im Inhalt nur auf Antippbarem, nie in einer Zeichnung – auf jedem
+geprüften Bildschirm (`lib.mjs`); der Rahmen (Kopf weinrot, Leiste weiss, aktiver Tab weinrot, Scan-Knopf in der Mitte) und dass die Zeichnungen in ihre Karte
 passen in `phones.mjs`. Die Masse der Gläser prüft `lib/glass-shapes.test.ts`. Aus «Bedienung»
 gemessen: Schrift mindestens 18 px und Antippbares mindestens 48 px mal 15/16 (bei «Gross» die vollen Werte), kein Querscrollen (`lib.mjs`),
 dazu seit Phase 3, dass «Rückgängig» nie auf der bedienten Zeile liegt (`phones.mjs`) und dass
@@ -267,12 +270,6 @@ mitgegebene Sammlung der Human Interface Guidelines, Urteil «gut», zehn Punkte
 Umgesetzt – und so soll es bleiben:
 
 - Aktiver Tab nicht nur über die Farbe (oben, «Rahmen»).
-- Karten in Keller und Merkliste enden mit dem Winkel nach rechts.
-- Der runde Knopf «Wein erfassen» ist so hoch wie alle Knöpfe (`min-h-14`) und tritt zur Seite,
-  solange auf der Seite etwas aufgeklappt ist (die Filter): Die Seite trägt `group`, der Knopf
-  `group-has-[button[aria-expanded=true]]:hidden`. Geprüft in `phones.mjs`.
-- Ansicht eines Weins (Keller und Merkliste): **erst Produzent und Name, dann das grosse Foto.**
-  Wer von der Liste kommt, liest zuerst, wo er ist. Geprüft in `phase5.mjs`.
 - `GlassName`: Die Serie «RIEDEL Performance» steht klein darüber, das Glas ist die Hauptzeile. In
   der Liste der sechs Gläser im Glas-Finder fällt die Serie weg (`series={false}`), sie steht im Satz
   darüber.
@@ -414,7 +411,7 @@ Merkliste nach.
 Phase 3 war «von Hand»; Foto, Scan, Wein-Info, Trinkreife und Duplikat-Prüfung kamen mit Phase 4
 (Abschnitt «Etikett-Scan» unten). Hat ein Wein kein Foto, steht auf Karte und Wein-Seite die
 Zeichnung einer stehenden Flasche; ihre Kapsel trägt die Farbe des Weins
-(`components/drawings/bottle.tsx`). «Nachkaufen» (Phase 5) und das Verwalten von Lagerorten und
+(`components/drawings/wine-bottle.tsx`). «Nachkaufen» (Phase 5) und das Verwalten von Lagerorten und
 Regeln (Phase 6) stehen in den Abschnitten «Merkliste und Kauf-Links» und «Glas-Finder,
 Einstellungen, Export».
 
@@ -446,15 +443,15 @@ Einstellungen, Export».
   Feste Reihenfolge: Produzent, Name, Jahrgang. Filter: Lagerort, Art, Glas, Trinkreife.
   **Vier Arten** (`lib/category.ts`, Wunsch vom 25.12.2026) gliedern Keller und Merkliste: Rotwein,
   Weisswein, Rosé, Champagner & Schaumwein. Jeder Schaumwein gehört unabhängig von der Farbe zur letzten.
-  **Runde Knöpfe unter der Suche** (Wunsch des Auftraggebers, 22.12.2026; `quickFilters`): Farben,
-  Lagerorte, «Trinkreif» und «Bald trinken» – ein Tipp setzt, der nächste löst. Es steht nur da, wovon
-  es Flaschen gibt und was die Liste teilt. Alles Weitere bleibt unter «Filter».
-  Sobald ein Wein ein Foto hat, haben alle Karten links eine 80 px breite Spalte (Foto oder
-  gezeichnete Flasche): Der Text beginnt überall an derselben Stelle.
-- **«Wein erfassen»** ist der Knopf unten rechts über der Tab-Leiste, mit «+» und Wort
-  (`add-wine-button.tsx`). Seine runden Enden sind die eine Ausnahme von «keine Pillen»
-  (SPEC §8: «Runder Button»).
-- **Wein** (`components/wine/wine-detail.tsx`): Foto, Glas, Bestand, Wein-Info, Angaben, Bearbeiten, Löschen. Die
+  **Kacheln und Knöpfe** (`category-tiles.tsx`, `filter-chips.tsx`, `quickFilters`): die vier Arten als farbige Kacheln
+  mit Anzahl, darunter Lagerorte, «Trinkreif», «Bald trinken» und «Filter» – ein Tipp setzt, der nächste löst.
+  Es steht nur da, wovon es Flaschen gibt und was die Liste teilt.
+  **«Jetzt trinkreif»** (`readyNow`): höchstens drei Weine zuoberst, nur solange nichts gefiltert ist. Sie stehen
+  weiter unten nochmals bei ihrer Art (`data-ready` für die Prüfläufe).
+  **Zeilen sind kurz** (`wine-row.tsx`): Foto oder Flasche, Name, Produzent, Zahl der Flaschen, dazu die Trinkreife und
+  die Orte, wenn es mehr als einer ist. Das Glas steht auf der Wein-Seite, nicht mehr in der Liste.
+- **Wein** (`components/wine/wine-detail.tsx`): Foto im Kopf, dann Produzent, Name, Bewertung, drei Fakten
+  (Keller, Glas, Trinken), Geschmack, Passt zu, Bestand, Glas, Preis, Wein-Info, Angaben, Bearbeiten, Löschen. Die
   Seite hat keinen Hauptknopf; «Verschieben» ist der Hauptknopf im aufgeklappten Formular. «−» und
   «+» tragen nur das Zeichen (die SPEC nennt sie so) und ein `aria-label`. Unter 360 px Breite sind
   sie 48 statt 56 px gross, damit der Name des Lagerorts daneben auf einer Zeile Platz hat.
@@ -570,7 +567,7 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
 
 - **Liste zum Abhaken** (Wunsch vom 25.12.2026): Umschalter «Noch kaufen» / «Gekauft»
   (`wishlist.bought_at`), gegliedert nach Art. «Gekauft» hakt ab, mit «Rückgängig» oben (unten liegt
-  «Wein merken»). Unter «Gekauft» legt «In den Keller» (`move-to-cellar.tsx`, `moveWishToCellar`) den Wein
+  der Scan-Knopf). Unter «Gekauft» legt «In den Keller» (`move-to-cellar.tsx`, `moveWishToCellar`) den Wein
   mit Lagerort und Anzahl in den Bestand; ist er schon dort, kommen die Flaschen dazu. Danach
   verschwindet der Eintrag ohne Rückfrage. Kam ein gekaufter Wein auf anderem Weg in den Keller
   (Vivino-Import), steht statt des Knopfs «Liegt im Keller» (`storedWishes`), damit nichts doppelt zählt. Der längere Weg über die Seite des Weins bleibt.
@@ -742,7 +739,8 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
 ## Entscheidungen und Abweichungen von der SPEC
 
 - **Name und Farbe:** Die App heisst «Maurice Wein-Depot» (statt «Weinkeller»), Markenfarbe ist seit dem
-  22.12.2026 `#F40009` (vorher das Rot des Logos `#D5111D`, laut SPEC Bordeaux). Vorgabe des Auftraggebers nach der SPEC. Logo:
+  25.12.2026 Weinrot `#7A1628` (vom 22.12. an `#F40009`, davor das Rot des Logos `#D5111D`). Vorgabe des Auftraggebers.
+  Die App-Icons tragen noch das helle Rot. Logo:
   `components/brand/wordmark.svg` (aus `design/logo-original.jpg` nachgezeichnet).
 - **`glass_rules`** ist zusätzlich nach `color`, `sparkling` und `sweet` getrennt (unique auf `user_id,
   key_type, key, color, sparkling, sweet`) und hat `label`, `matched_entry`, `reason`. Grund: Eine Regel
@@ -762,12 +760,8 @@ Eintrag legt nur an, wer danach Produzent, Name oder Jahrgang ändert.
 - **Standard-Lagerorte:** SQL-Funktion `ensure_default_locations()`, aufgerufen beim Login und als
   Sicherheitsnetz beim ersten Lesen (`lib/locations.ts`). Damit das «erste Login» eindeutig bleibt,
   darf der letzte Lagerort später nicht gelöscht werden.
-- **Tab-Beschriftung** läuft in der schmalen Schnittbreite der Schrift (`font-stretch: 75%`), damit vier
-  Wörter in 18 px auf 320 px Breite passen.
-- **Runder Knopf «Wein erfassen» unten rechts** (SPEC §8) statt Kamera-Knopf in der Mitte der Tab-Leiste
-  wie bei Vivino: Fünf Felder mit 18-px-Schrift haben auf einem Handy keinen Platz.
-- **Aussehen weicht vom Vivino-Vorbild ab:** rotes Band, helle Tab-Leiste, Hauptknopf in rotem Glas
-  statt Grün (Entscheid des Auftraggebers, siehe «Gestaltung»).
+- **Scan-Knopf in der Mitte der Tab-Leiste** (seit 25.12.2026, wie bei Vivino) statt unten rechts (SPEC §8). Damit fünf
+  Felder mit 18-px-Schrift Platz haben, heissen die hinteren Tabs kurz «Gläser» und «Mehr»; die Seiten behalten ihre Titel.
 - **Keller (Phase 3):** Was über den Wortlaut der SPEC hinausgeht, steht im Abschnitt «Keller» –
   vor allem: Flaschen-Zeichnung statt Foto bis Phase 4, «Rückgängig» als Hinweis für 10 Sekunden,
   der der bedienten Zeile ausweicht, Rückfragen mit Schutz vor doppeltem Antippen, Suche auch in
@@ -801,14 +795,14 @@ app/                     Seiten. (app)/ = alles nach dem Login mit Kopfzeile und
   manifest.ts            Web-App-Manifest; apple-icon.png, icon.svg: Icons
 components/              Bausteine
   ui/                    Knopf, Karte, Feld, Auswahl, Zähler, Rückfrage, Hinweis, Ladezustand, leerer Zustand
-  cellar/                Keller: Liste mit Suche und Filter, Knopf «Wein erfassen»
+  cellar/                Keller: Liste mit Suche, Kacheln der Arten und Filter
   wine/                  Wein-Seite, Bestand mit «Rückgängig» und Verschieben, Formular, Löschen,
                          Foto-Schritte und Scan (scan-steps, use-label-scan), Etikett-Foto, Wein-Info-Knopf
   wishlist/              Merkliste: Liste mit Suche, gemerkter Wein, Entfernen
   glass-finder/          Glas-Finder: Suche, Treffer, Frage an die KI
   settings/              Lagerorte, Glas-Regeln, Schriftgrösse, Hinweis zum Installieren
   app-life.tsx           Service Worker anmelden, nach einer Pause neu laden; offline-strip.tsx: «Keine Verbindung»
-  drawings/              Zeichnungen: sechs Gläser im Regal, erste Flasche, stehende Flasche
+  drawings/              Zeichnungen: sechs Gläser im Regal, erste Flasche, gefüllte Flasche je Art
 lib/                     Logik ohne UI, mit Tests daneben (*.test.ts)
   glasses.ts             Glas-Empfehlung: die sechs Gläser, Riedels Liste, Regeln, Standard
   glass-shapes.ts        Masse und Umrisse der sechs Gläser

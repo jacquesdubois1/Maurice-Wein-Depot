@@ -18,16 +18,15 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
           fontSize: 18,
           lineHeight: "28px",
           color: "#1f1a17",
-          background: "#faf7f2",
+          background: "#ffffff",
         }}
       >
         <title>Fehler · Maurice Wein-Depot</title>
         <h1
           style={{
-            fontFamily: "ui-serif, Georgia, serif",
             fontSize: 32,
             lineHeight: "40px",
-            fontWeight: 500,
+            fontWeight: 700,
             margin: 0,
           }}
         >
@@ -49,7 +48,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
             fontSize: 20,
             fontWeight: 500,
             color: "#ffffff",
-            background: "#e60008",
+            background: "#8c1a2c",
           }}
         >
           Nochmals versuchen

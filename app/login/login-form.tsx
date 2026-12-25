@@ -19,7 +19,7 @@ import { login, type LoginState } from "./actions";
 const INITIAL: LoginState = { error: null, email: "" };
 
 const FIELD =
-  "block min-h-14 w-full rounded-xl border border-line-strong bg-surface px-4 text-lg text-ink read-only:bg-paper";
+  "block min-h-14 w-full rounded-xl border border-line-strong bg-surface px-4 text-lg text-ink read-only:bg-raised";
 
 export function LoginForm() {
   const [state, formAction, pending] = useActionState(login, INITIAL);

@@ -106,7 +106,8 @@ const words = (content) => seen(page.getByText(content, { exact: true })).first(
 const choice = (label) => seen(page.locator("label").filter({ hasText: new RegExp(`^${label}$`) }));
 const radio = (name) => page.getByRole("radio", { name, exact: true });
 const heading = () => seen(page.getByRole("heading", { level: 1 }));
-const cards = () => page.getByRole("main").getByRole("listitem").getByRole("link");
+// Ohne «Jetzt trinkreif»: Dort stehen Weine, die weiter unten nochmals kommen.
+const cards = () => page.locator("main section:not([data-ready]) li").getByRole("link");
 const cardTitles = async () => (await cards().getByRole("heading").allTextContents()).map((title) => title.trim());
 const headline = () => page.getByRole("status").filter({ hasText: /Flaschen?( in \S+)? · \d+ Weine?/ });
 const detail = (label) =>
@@ -195,7 +196,7 @@ async function openKeller() {
 /** Vom Keller zu «Wein erfassen»: der Schritt mit dem Foto. */
 async function openStart() {
   await openKeller();
-  await link("Wein erfassen").click();
+  await link("Scan: Wein erfassen").click();
   await page.waitForURL(`${BASE}/wein/neu`);
   await button("Etikett fotografieren").waitFor();
   // Die Knöpfe zählen erst einen Moment nach dem Erscheinen – das Datei-Feld dahinter
@@ -395,7 +396,7 @@ check(
 );
 check("Der Entwurf ist weg", (await draft()) === null);
 {
-  const card = seen(page.locator("section").filter({ has: page.getByRole("heading", { name: "Wein-Info", exact: true }) }));
+  const card = seen(page.locator("main"));
   const rows = await card.getByRole("heading", { name: "Geschmack" }).locator("xpath=following-sibling::ul/li").allTextContents();
   check("Geschmack: vier Balken in fester Reihenfolge", rows.join("|") === "WeichSäure4 von 5|TrockenSüss1 von 5|SanftTannin5 von 5|LeichtKräftig4 von 5", rows.join("|"));
   const overlap = await card.locator("li:has(.bg-wine-rot)").evaluateAll((items) => items.some((item) => {

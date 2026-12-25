@@ -4,7 +4,7 @@ import { AlertIcon } from "@/components/icons";
 import { useOnline } from "@/lib/use-online";
 
 /**
- * Hinweis unter dem roten Band, solange das Handy keine Verbindung hat. Ohne Verbindung
+ * Hinweis unter der Kopfzeile, solange das Handy keine Verbindung hat. Ohne Verbindung
  * lässt sich nichts laden und nichts speichern – das soll man sehen, bevor man tippt.
  */
 export function OfflineStrip() {

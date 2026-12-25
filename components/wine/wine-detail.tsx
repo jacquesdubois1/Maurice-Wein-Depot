@@ -1,24 +1,26 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Bottle } from "@/components/drawings/bottle";
-import { BackLink } from "@/components/ui/back-link";
 import { buttonClass } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { Page } from "@/components/ui/page";
 import { buyLinks } from "@/lib/buy-links";
-import { describeGlassSource } from "@/lib/glasses";
+import { categoryOf } from "@/lib/category";
+import { drinkShort, zurichYear } from "@/lib/drinking";
+import { GLASS_SHORT_NAMES, describeGlassSource } from "@/lib/glasses";
 import { getLocations } from "@/lib/locations";
 import { signPhotoUrls } from "@/lib/photo-store";
-import { formatPrice, originLine, wineFullName, wineKind, wineTitle } from "@/lib/wine-text";
+import { formatBottles, formatPrice, originLine, wineFullName, wineKind, wineTitle } from "@/lib/wine-text";
 import { getWine } from "@/lib/wines";
 
 import { BuyLinks } from "./buy-links";
 import { DeleteWine } from "./delete-wine";
 import { GlassName } from "./glass-name";
-import { LabelPhoto } from "./label-photo";
 import { Stars } from "./rating";
 import { StockPanel } from "./stock-panel";
+import { FoodPairing, TasteProfile } from "./taste-profile";
 import { WineGone } from "./wine-gone";
+import { Facts, WineHeading, WineHero, type Fact } from "./wine-hero";
 import { MarketCard } from "./market-card";
 import { WineInfoCard } from "./wine-info-card";
 
@@ -73,36 +75,36 @@ export async function WineDetail({ params }: { params: Promise<{ id: string }> }
 
   const links = buyLinks(wine);
 
+  const bottles = rows.reduce((sum, row) => sum + row.count, 0);
+  const drink = drinkShort({ from: wine.info_drink_from, until: wine.info_drink_until }, zurichYear());
+  const facts: Fact[] = [
+    { label: "Keller", value: formatBottles(bottles) },
+    { label: "Glas", value: GLASS_SHORT_NAMES[wine.glass] },
+    ...(drink ? [{ label: "Trinken", value: drink }] : []),
+  ];
+
   return (
-    <>
-      <BackLink href="/">Zum Keller</BackLink>
+    <Page
+      hero={
+        <WineHero
+          category={categoryOf(wine)}
+          kind={wineKind(wine)}
+          photo={photo}
+          url={photo ? photoUrls[photo] : null}
+          alt={`Etikett von ${wineFullName(wine)}`}
+        />
+      }
+    >
       {/* pb-12: Auch das Ende der Seite lässt sich am Hinweis «Rückgängig» vorbei nach oben rollen. */}
       <div className="space-y-5 pb-12">
-        <header className="flex gap-4">
-          {photo ? null : <Bottle color={wine.color} label={wineKind(wine)} className="h-36" />}
-          <div className="min-w-0 flex-1">
-            {wine.producer ? <p className="text-lg text-ink-muted">{wine.producer}</p> : null}
-            <h1 className="font-serif text-3xl font-medium">{wineTitle(wine)}</h1>
-            <p className="mt-1 text-ink-muted">{kindAndOrigin}</p>
-          </div>
-        </header>
-        {photo ? (
-          // Mit Foto: gross unter dem Namen (SPEC §8) – wer von der Liste kommt, liest zuerst, welcher
-          // Wein es ist. Ohne Foto steht die gezeichnete Flasche neben dem Namen.
-          <LabelPhoto
-            key={photo}
-            path={photo}
-            url={photoUrls[photo]}
-            alt={`Etikett von ${wineFullName(wine)}`}
-            sizes="(min-width: 36rem) 34rem, 100vw"
-            className="aspect-[4/5] w-full rounded-2xl border border-line short:aspect-auto short:h-[70dvh]"
-            fallback={
-              <div className="flex aspect-[4/5] w-full items-center justify-center rounded-2xl border border-line bg-raised short:aspect-auto short:h-[70dvh]">
-                <Bottle color={wine.color} label={wineKind(wine)} className="h-36" />
-              </div>
-            }
-          />
-        ) : null}
+        <WineHeading producer={wine.producer} title={wineTitle(wine)} rating={wine.rating} line={kindAndOrigin} />
+        <Facts facts={facts} />
+        <TasteProfile taste={wine.info_taste} />
+        <FoodPairing food={wine.info_food} />
+
+        <Card>
+          <StockPanel wineId={wine.id} rows={rows} />
+        </Card>
 
         <Card>
           <CardTitle>Glas</CardTitle>
@@ -111,10 +113,6 @@ export async function WineDetail({ params }: { params: Promise<{ id: string }> }
           </p>
           <p className="text-ink-muted">{describeGlassSource(wine.glass_source, wine.glass_match)}</p>
           {wine.glass_reason ? <p className="mt-1">{wine.glass_reason}</p> : null}
-        </Card>
-
-        <Card>
-          <StockPanel wineId={wine.id} rows={rows} />
         </Card>
 
         <MarketCard
@@ -152,6 +150,6 @@ export async function WineDetail({ params }: { params: Promise<{ id: string }> }
           <DeleteWine wineId={wine.id} name={wineFullName(wine)} />
         </div>
       </div>
-    </>
+    </Page>
   );
 }

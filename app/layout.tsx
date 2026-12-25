@@ -1,23 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Open_Sans, Source_Serif_4 } from "next/font/google";
+import { Figtree } from "next/font/google";
 
 import { ServiceWorker, TapFeedback } from "@/components/app-life";
 import { TEXT_SIZE_SCRIPT } from "@/lib/text-size";
 
 import "./globals.css";
 
-// Die Schriften werden beim Bauen heruntergeladen und von der App selbst
+// Die Schrift wird beim Bauen heruntergeladen und von der App selbst
 // ausgeliefert – der Browser fragt nie bei Google an.
-const openSans = Open_Sans({
+const figtree = Figtree({
   subsets: ["latin"],
-  // Schmale Schnittbreite für die Tab-Leiste (font-stretch).
-  axes: ["wdth"],
-  variable: "--font-open-sans",
-});
-
-const sourceSerif = Source_Serif_4({
-  subsets: ["latin"],
-  variable: "--font-source-serif",
+  variable: "--font-figtree",
 });
 
 export const metadata: Metadata = {
@@ -32,15 +25,15 @@ export const metadata: Metadata = {
   // Jahrgänge und Preise sind keine Telefonnummern.
   formatDetection: { telephone: false, date: false, address: false, email: false },
   // Auf dem iPhone als installierte App: eigener Name unter dem Icon. Die Statusleiste
-  // liegt über dem roten Band («black-translucent»: weisse Schrift, Inhalt bis ganz oben);
-  // den Platz dafür hält das Band selbst frei (env(safe-area-inset-top)).
+  // liegt über dem weinroten Kopf («black-translucent»: weisse Schrift, Inhalt bis ganz oben);
+  // den Platz dafür hält der Kopf selbst frei (env(safe-area-inset-top)).
   appleWebApp: { capable: true, title: "Wein-Depot", statusBarStyle: "black-translucent" },
 };
 
 // Smartphone zuerst: Breite des Geräts, Zoomen mit zwei Fingern bleibt erlaubt.
 export const viewport: Viewport = {
-  // Färbt die Leiste des Browsers bzw. die Statusleiste im Rot der App.
-  themeColor: "#f40009",
+  // Färbt die Leiste des Browsers bzw. die Statusleiste im Weinrot der App.
+  themeColor: "#7a1628",
   // «only light»: Steht das Handy im Dunkelmodus, färbt Chrome die App nicht
   // eigenmächtig um – Kontraste und Farben bleiben wie gestaltet.
   colorScheme: "only light",
@@ -54,7 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     // <html>, bevor React die Seite übernimmt (lib/text-size.ts).
     <html
       lang="de-CH"
-      className={`${openSans.variable} ${sourceSerif.variable} antialiased`}
+      className={`${figtree.variable} antialiased`}
       suppressHydrationWarning
     >
       <head>

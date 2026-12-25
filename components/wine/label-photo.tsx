@@ -24,6 +24,7 @@ export function LabelPhoto({
   sizes,
   fit = "contain",
   fallback = null,
+  background = "bg-raised",
   className = "",
 }: {
   path: string;
@@ -34,6 +35,8 @@ export function LabelPhoto({
   sizes: string;
   fit?: "contain" | "cover";
   fallback?: ReactNode;
+  /** Farbe hinter dem Foto, solange es lädt und wo es die Fläche nicht füllt */
+  background?: string;
   className?: string;
 }) {
   const hydrated = useHydrated();
@@ -42,7 +45,7 @@ export function LabelPhoto({
   if (hydrated && !src) return <>{fallback}</>;
 
   return (
-    <div className={`relative overflow-hidden bg-raised ${className}`}>
+    <div className={`relative overflow-hidden ${background} ${className}`}>
       {hydrated && src ? (
         <Image
           src={src}

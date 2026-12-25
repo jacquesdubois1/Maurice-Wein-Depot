@@ -14,9 +14,9 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    // Farbe des Startbilds (wie der Hintergrund der App) und der Statusleiste (das Rot des Bands).
-    background_color: "#faf7f2",
-    theme_color: "#f40009",
+    // Farbe des Startbilds (wie der Hintergrund der App) und der Statusleiste (das Weinrot des Kopfs).
+    background_color: "#ffffff",
+    theme_color: "#7a1628",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

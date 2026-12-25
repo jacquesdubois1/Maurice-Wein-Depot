@@ -78,7 +78,8 @@ const radio = (name) => page.getByRole("radio", { name, exact: true });
 const alertWith = (content) => page.getByRole("alert").filter({ hasText: content });
 const heading = () => page.getByRole("heading", { level: 1 });
 const headline = () => page.getByRole("status").filter({ hasText: /Flaschen?( in \S+)? · \d+ Weine?/ });
-const cards = () => page.getByRole("main").getByRole("listitem").getByRole("link");
+// Ohne «Jetzt trinkreif»: Dort stehen Weine, die weiter unten nochmals kommen.
+const cards = () => page.locator("main section:not([data-ready]) li").getByRole("link");
 const cardTitles = async () => (await cards().getByRole("heading").allTextContents()).map((title) => title.trim());
 const count = (bottles, where) => seen(page.getByLabel(`${bottles} in ${where}`, { exact: true }));
 const detail = (label) =>
@@ -175,12 +176,12 @@ console.log("— Ohne Login —");
 console.log("— Leerer Keller —");
 await login(page, EMAIL, PASSWORD);
 check("Leerer Keller sagt, was fehlt", await shows(page.getByRole("heading", { name: "Noch keine Flasche im Keller" })));
-check("Knopf «Wein erfassen» ist da", await link("Wein erfassen").isVisible());
+check("Knopf «Wein erfassen» ist da", await link("Scan: Wein erfassen").isVisible());
 await checkRules(page, "Leerer Keller");
 await shot("p3-01-keller-leer");
 
 console.log("— Wein erfassen: Prüfung der Eingaben —");
-await link("Wein erfassen").click();
+await link("Scan: Wein erfassen").click();
 await page.waitForURL(`${BASE}/wein/neu`);
 await byHand(page);
 check("Seite «Wein erfassen» öffnet sich", (await heading().textContent()).trim() === "Wein erfassen");
@@ -295,7 +296,7 @@ await page.locator("nav").getByRole("link", { name: "Merkliste" }).click();
 await page.waitForURL(`${BASE}/merkliste`);
 await page.locator("nav").getByRole("link", { name: "Keller" }).click();
 await page.waitForURL(`${BASE}/`);
-await link("Wein erfassen").click();
+await link("Scan: Wein erfassen").click();
 await page.waitForURL(`${BASE}/wein/neu`);
 await byHand(page);
 check(
@@ -357,7 +358,7 @@ await page.goBack();
 await page.waitForURL(`${BASE}/`);
 check("«Zurück» führt in den Keller, nicht ins Formular", await shows(cards().filter({ hasText: "Riserva Prüfstein 2019" })));
 check("Karte zeigt den Bestand je Ort", await cards().first().getByText("Uetikon 3 · Bern 2", { exact: true }).isVisible());
-check("Karte zeigt das Glas", await cards().first().getByText("Pinot Noir", { exact: true }).isVisible());
+check("Karte zeigt die Zahl der Flaschen", await cards().first().getByText("5 Fl.", { exact: true }).isVisible());
 check("Oben steht die Gesamtzahl", await hasText(headline(), "5 Flaschen · 1 Wein"));
 await checkRules(page, "Keller mit einem Wein");
 
@@ -408,7 +409,7 @@ check("Datenbank: Uetikon 0", await inDatabase("Riserva Prüfstein", "Uetikon", 
 
 await page.goBack();
 await page.waitForURL(`${BASE}/`);
-check("«Zurück» in den Keller zeigt den neuen Bestand", await shows(cards().first().getByText("Bern 3", { exact: true })));
+check("«Zurück» in den Keller zeigt den neuen Bestand", await shows(cards().first().getByText("3 Fl.", { exact: true })));
 check("… und die neue Gesamtzahl", await hasText(headline(), "3 Flaschen · 1 Wein"));
 await page.goForward();
 await page.waitForURL(firstUrl);
@@ -701,9 +702,12 @@ check("Wein zeigt die eigene Wahl", (await words("RIEDEL Performance Syrah / Shi
 }
 await link("Zum Keller").click();
 await page.waitForURL(`${BASE}/`);
-check("Der Keller zeigt das neue Glas beim anderen Nebbiolo", await shows(cards().filter({ hasText: "Langhe Nebbiolo" }).getByText("Syrah / Shiraz", { exact: true })));
+await openWine("Langhe Nebbiolo 2021");
+check("Der andere Nebbiolo zeigt das neue Glas", await shows(words("Syrah / Shiraz")));
+await link("Zum Keller").click();
+await page.waitForURL(`${BASE}/`);
 
-await link("Wein erfassen").click();
+await link("Scan: Wein erfassen").click();
 await page.waitForURL(`${BASE}/wein/neu`);
 await byHand(page);
 check("Neues Formular ist leer", (await field("Name des Weins").inputValue()) === "" && (await page.getByText(/Dein Entwurf/).count()) === 0);
@@ -774,7 +778,7 @@ await save();
 console.log("— Ohne Netz —");
 await link("Zum Keller").click();
 await page.waitForURL(`${BASE}/`);
-await link("Wein erfassen").click();
+await link("Scan: Wein erfassen").click();
 await page.waitForURL(`${BASE}/wein/neu`);
 await byHand(page);
 await field("Name des Weins").fill("Netzwein");
@@ -862,13 +866,13 @@ for (const [what, address] of [
   check(
     `${what}: Hinweis und Weg zurück`,
     (await shows(page.getByRole("heading", { name: "Diesen Wein gibt es nicht mehr" }))) &&
-      (await link("Zum Keller").isVisible()) &&
+      (await page.getByRole("main").getByRole("link", { name: "Zum Keller", exact: true }).isVisible()) &&
       (await page.locator("nav").getByRole("link", { name: "Keller" }).isVisible()),
   );
 }
 await checkRules(page, "Wein gibt es nicht mehr");
 await shot("p3-13-nicht-mehr-da");
-await link("Zum Keller").click();
+await page.getByRole("main").getByRole("link", { name: "Zum Keller", exact: true }).click();
 await page.waitForURL(`${BASE}/`);
 
 await openWine("Chablis 2022");
@@ -878,7 +882,7 @@ check(
   "Auf dem anderen Gerät gelöscht, hier «+» getippt: Die Seite sagt, dass es den Wein nicht mehr gibt",
   await shows(page.getByRole("heading", { name: "Diesen Wein gibt es nicht mehr" })),
 );
-await link("Zum Keller").click();
+await page.getByRole("main").getByRole("link", { name: "Zum Keller", exact: true }).click();
 await page.waitForURL(`${BASE}/`);
 check("Der Keller führt ihn nicht mehr", await eventually(async () => !(await cardTitles()).includes("Chablis 2022")));
 

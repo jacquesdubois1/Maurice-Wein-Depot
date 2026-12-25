@@ -80,9 +80,9 @@ try {
 
   const page = await signedIn(EMAIL, PASSWORD);
 
-  for (const label of ["Merkliste", "Glas-Finder", "Einstellungen", "Keller"]) {
+  for (const [tab, label] of [["Merkliste", "Merkliste"], ["Gläser", "Glas-Finder"], ["Mehr", "Einstellungen"], ["Keller", "Keller"]]) {
     await releaseDevTools(page);
-    await page.locator("nav").getByRole("link", { name: label }).click();
+    await page.locator("nav").getByRole("link", { name: tab, exact: true }).click();
     await page.getByRole("heading", { level: 1, name: label }).waitFor(patient);
     await sleep(1.5);
   }
@@ -95,8 +95,10 @@ try {
   // («Abbrechen» führt dorthin zurück, woher man kam – darum nicht per Direktaufruf.)
   await releaseDevTools(page);
   await page.locator("nav").getByRole("link", { name: "Keller" }).click();
+  // Der Scan-Knopf steht immer da: erst antippen, wenn der Keller wirklich offen ist.
+  await page.waitForURL(`${base}/`, patient);
   await cellarReady(page, patient);
-  await page.getByRole("link", { name: "Wein erfassen", exact: true }).click();
+  await page.getByRole("link", { name: "Scan: Wein erfassen", exact: true }).click();
   await page.getByRole("heading", { level: 1, name: "Wein erfassen" }).waitFor(patient);
   // Seit Phase 4 beginnt «Wein erfassen» mit dem Foto.
   await seen(page.getByRole("button", { name: "Ohne Foto erfassen", exact: true })).click(patient);
@@ -122,7 +124,8 @@ try {
   } else {
     await releaseDevTools(cellar);
     await cards.first().click({ position: { x: 32, y: 32 } });
-    const minus = cellar.getByRole("button", { name: /^Eine Flasche in .+ entnehmen$/ }).first();
+    // Ohne Flasche am ersten Lagerort ist dessen «−» gesperrt: das erste bedienbare nehmen.
+    const minus = cellar.getByRole("button", { name: /^Eine Flasche in .+ entnehmen$/, disabled: false }).first();
     await minus.waitFor(patient);
     await releaseDevTools(cellar);
     const booked = async (act) => {

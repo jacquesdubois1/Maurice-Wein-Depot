@@ -143,13 +143,13 @@ console.log("Leere Merkliste");
 await login(page, EMAIL, PASSWORD);
 await openList();
 check("Leerer Zustand sagt, wozu die Merkliste dient", await words("Noch kein Wein gemerkt").isVisible());
-check("Hauptknopf «Wein merken» ist da", await link("Wein merken").isVisible());
+check("Hauptknopf «Wein merken» ist da", await link("Scan: Wein merken").isVisible());
 check("Tab «Merkliste» ist hervorgehoben", (await page.locator("nav a[aria-current=page]").textContent())?.trim() === "Merkliste");
 await checkRules(page, "Leere Merkliste");
 await shot("p5-01-merkliste-leer");
 
 console.log("Wein merken: nur der Name");
-await link("Wein merken").click();
+await link("Scan: Wein merken").click();
 await button("Ohne Foto merken").waitFor();
 check("«Wein merken» beginnt mit dem Foto", await button("Etikett fotografieren").isVisible());
 await checkRules(page, "Foto-Schritt der Merkliste");
@@ -200,7 +200,7 @@ await shot("p5-04-gemerkt-nur-name");
 
 console.log("Wein merken mit Etikett-Foto");
 await openList();
-await link("Wein merken").click();
+await link("Scan: Wein merken").click();
 await button("Etikett fotografieren").waitFor();
 await photoInput("Etikett fotografieren").setInputFiles(barolo);
 await words("Die Angaben stammen vom Etikett. Bitte prüfe sie, bevor du speicherst.").waitFor({ timeout: 30_000 });
@@ -235,10 +235,10 @@ check("Glas-Empfehlung steht da, mit Herkunft", (await words("Laut Riedel: passt
 check("Wein-Info steht als KI-Einschätzung da", await words("KI-Einschätzung").isVisible());
 check("Das Etikett ist zu sehen", await loaded(seen(page.getByRole("img", { name: /Etikett von/ }))));
 {
-  // Wer von der Liste kommt, liest zuerst den Namen: Er steht über dem grossen Foto.
+  // Das Foto steht im weinroten Kopf; der Name muss trotzdem ohne Rollen zu lesen sein.
   const nameBox = await seen(page.getByRole("heading", { level: 1 })).boundingBox();
   const photoBox = await seen(page.getByRole("img", { name: /Etikett von/ })).boundingBox();
-  check("Der Name steht über dem Foto", nameBox.y + nameBox.height <= photoBox.y, JSON.stringify([nameBox, photoBox]));
+  check("Foto im Kopf, der Name darunter ohne Rollen zu sehen", photoBox.y + photoBox.height <= nameBox.y && nameBox.y + nameBox.height <= (await page.locator("nav").boundingBox()).y, JSON.stringify([nameBox, photoBox]));
 }
 check("Entdeckt: Ort und Preis in CHF", (await detail("Wo").textContent())?.trim() === "Kronenhalle" && (await detail("Preis").textContent())?.trim() === "CHF 48.00");
 {
@@ -253,7 +253,7 @@ await shot("p5-07-gemerkt-kauf-links");
 
 console.log("Wein mit Farbe, der nicht auf Riedels Liste steht");
 await openList();
-await link("Wein merken").click();
+await link("Scan: Wein merken").click();
 await button("Ohne Foto merken").click();
 await field("Name des Weins").fill("Humagne Rouge");
 await button("Weitere Angaben eintragen").click();
@@ -346,7 +346,7 @@ console.log("Abhaken wie eine To-do-Liste, dann in den Keller");
   await entry("Abhak-Champagner").getByRole("button", { name: "In den Keller" }).click();
   const { data: places } = await db.from("locations").select("id, name").order("sort_order");
   check("Der erste Lagerort ist vorgeschlagen, dazu eine Flasche", (await field("Lagerort").inputValue()) === places[0].id && (await field("Anzahl Flaschen").inputValue()) === "1");
-  check("Nur ein roter Knopf: «Wein merken» weicht dem Formular", !(await page.getByRole("link", { name: "Wein merken" }).isVisible()));
+  check("Nur ein gefüllter Knopf: «Scan» tritt hinter das Formular zurück", await eventually(async () => (await page.locator("nav a[data-scan]").evaluate((el) => getComputedStyle(el).backgroundColor)) === "rgb(255, 255, 255)"));
   await sleep(0.6);
   await checkRules(page, "Merkliste «In den Keller»");
   await shot("p5-13-in-den-keller");

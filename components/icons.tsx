@@ -129,16 +129,6 @@ export function MinusIcon(props: IconProps) {
   );
 }
 
-/** Pfeil nach links – zurück */
-export function ArrowLeftIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M19 12H5" />
-      <path d="M11 6l-6 6 6 6" />
-    </Icon>
-  );
-}
-
 /** Winkel nach unten – auf- und zuklappen */
 export function ChevronDownIcon(props: IconProps) {
   return (
@@ -200,6 +190,14 @@ export function ExternalIcon(props: IconProps) {
 }
 
 /** Winkel nach rechts – die Zeile führt weiter */
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m14.5 5-7 7 7 7" />
+    </Icon>
+  );
+}
+
 export function ChevronRightIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -209,6 +207,15 @@ export function ChevronRightIcon(props: IconProps) {
 }
 
 /** Pfeil nach unten in die Ablage – Datei herunterladen */
+export function SearchIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4.5 4.5" />
+    </Icon>
+  );
+}
+
 export function DownloadIcon(props: IconProps) {
   return (
     <Icon {...props}>

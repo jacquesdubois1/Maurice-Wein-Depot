@@ -1,18 +1,20 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Bottle } from "@/components/drawings/bottle";
-import { BackLink } from "@/components/ui/back-link";
 import { buttonClass } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { Page } from "@/components/ui/page";
 import { BuyLinks } from "@/components/wine/buy-links";
 import { GlassName } from "@/components/wine/glass-name";
-import { LabelPhoto } from "@/components/wine/label-photo";
 import { Stars } from "@/components/wine/rating";
 import { MarketCard } from "@/components/wine/market-card";
+import { FoodPairing, TasteProfile } from "@/components/wine/taste-profile";
+import { Facts, WineHeading, WineHero, type Fact } from "@/components/wine/wine-hero";
 import { WineInfoCard } from "@/components/wine/wine-info-card";
 import { buyLinks } from "@/lib/buy-links";
-import { describeGlassSource } from "@/lib/glasses";
+import { categoryOf } from "@/lib/category";
+import { drinkShort, zurichYear } from "@/lib/drinking";
+import { GLASS_SHORT_NAMES, describeGlassSource } from "@/lib/glasses";
 import { signPhotoUrls } from "@/lib/photo-store";
 import { formatPrice, originLine, wineFullName, wineTitle } from "@/lib/wine-text";
 import { formatDate, wishKind } from "@/lib/wish";
@@ -34,7 +36,6 @@ export async function WishDetail({ params }: { params: Promise<{ id: string }> }
   const kindAndOrigin = [kind, originLine(wish)].filter(Boolean).join(" · ");
   const photo = wish.label_photo_path;
   const photoUrls = photo ? await signPhotoUrls([photo]) : {};
-  const bottle = <Bottle color={wish.color} label={kind || "Wein"} className="h-36" />;
 
   const seen: [label: string, value: ReactNode][] = [];
   if (wish.seen_at) seen.push(["Wo", wish.seen_at]);
@@ -53,38 +54,35 @@ export async function WishDetail({ params }: { params: Promise<{ id: string }> }
 
   const links = buyLinks(wish, wish.buy_url);
 
+  const drink = drinkShort({ from: wish.info_drink_from, until: wish.info_drink_until }, zurichYear());
+  const facts: Fact[] = [
+    ...(wish.glass ? [{ label: "Glas", value: GLASS_SHORT_NAMES[wish.glass] }] : []),
+    ...(drink ? [{ label: "Trinken", value: drink }] : []),
+  ];
+
   return (
-    <>
-      <BackLink href="/merkliste">Zur Merkliste</BackLink>
+    <Page
+      hero={
+        <WineHero
+          category={categoryOf(wish)}
+          kind={kind}
+          photo={photo}
+          url={photo ? photoUrls[photo] : null}
+          alt={`Etikett von ${wineFullName(wish)}`}
+        />
+      }
+    >
       <div className="space-y-5">
-        <header className="flex gap-4">
-          {photo ? null : bottle}
-          <div className="min-w-0 flex-1">
-            {wish.producer ? <p className="text-lg text-ink-muted">{wish.producer}</p> : null}
-            <h1 className="font-serif text-3xl font-medium">{wineTitle(wish)}</h1>
-            {kindAndOrigin ? <p className="mt-1 text-ink-muted">{kindAndOrigin}</p> : null}
-          </div>
-        </header>
-        {photo ? (
-          <LabelPhoto
-            key={photo}
-            path={photo}
-            url={photoUrls[photo]}
-            alt={`Etikett von ${wineFullName(wish)}`}
-            sizes="(min-width: 36rem) 34rem, 100vw"
-            className="aspect-[4/5] w-full rounded-2xl border border-line short:aspect-auto short:h-[70dvh]"
-            fallback={
-              <div className="flex aspect-[4/5] w-full items-center justify-center rounded-2xl border border-line bg-raised short:aspect-auto short:h-[70dvh]">
-                {bottle}
-              </div>
-            }
-          />
-        ) : null}
+        <WineHeading producer={wish.producer} title={wineTitle(wish)} rating={wish.rating} line={kindAndOrigin} />
+        <Facts facts={facts} />
 
         {/* Der eine Hauptknopf: Aus dem gemerkten Wein wird ein Wein im Keller (SPEC §8). */}
         <Link href={`/wein/neu?merkliste=${wish.id}`} className={buttonClass("primary", "w-full")}>
           Gekauft – in den Keller
         </Link>
+
+        <TasteProfile taste={wish.info_taste} />
+        <FoodPairing food={wish.info_food} />
 
         <Card>
           <CardTitle>Glas</CardTitle>
@@ -152,6 +150,6 @@ export async function WishDetail({ params }: { params: Promise<{ id: string }> }
           <DeleteWish wishId={wish.id} name={wineFullName(wish)} />
         </div>
       </div>
-    </>
+    </Page>
   );
 }

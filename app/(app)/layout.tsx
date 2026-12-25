@@ -3,19 +3,22 @@ import { Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
 import { RefreshOnReturn } from "@/components/app-life";
 import { OfflineStrip } from "@/components/offline-strip";
+import { PageHeader } from "@/components/page-header";
 import { TabBar } from "@/components/tab-bar";
 import { TabBarView } from "@/components/tab-bar-view";
 
-// Rahmen für alle Seiten nach dem Login: rotes Band oben, helle Tab-Leiste unten.
+// Rahmen für alle Seiten nach dem Login: weinroter Kopf oben, helle Tab-Leiste mit Scan-Knopf
+// unten. Den Titel im Kopf und das weisse Blatt darunter bringt jede Seite mit (components/ui/page.tsx).
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="flex min-h-dvh flex-col">
-      <AppHeader />
-      <OfflineStrip />
-      <main className="mx-auto w-full max-w-xl flex-1 px-safe-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+7rem)] short:pt-4 short:pb-[calc(env(safe-area-inset-bottom)+5.5rem)]">
-        {children}
-      </main>
+    <div className="app-frame flex min-h-dvh flex-col">
       {/* usePathname() braucht bei Seiten mit variabler Adresse eine Suspense-Grenze. */}
+      <Suspense fallback={<AppHeader />}>
+        <PageHeader />
+      </Suspense>
+      <OfflineStrip />
+      <main className="flex w-full flex-1 flex-col">{children}</main>
+      {/* usePathname(): siehe oben. */}
       <Suspense fallback={<TabBarView activeId={null} />}>
         <TabBar />
       </Suspense>
