@@ -204,3 +204,21 @@ describe("Glas zu einem fotografierten Etikett", () => {
     });
   });
 });
+
+describe("Champagner ohne Farbe", () => {
+  const champagne = { name: "Brut Réserve", appellation: "Champagne", region: "Champagne", grapes: ["Chardonnay"], sparkling: true };
+
+  it("bekommt nicht das Glas des Rosé Champagne", () => {
+    expect(glassWithoutColor(champagne)).toBeNull();
+    expect(glassForLabel({ ...champagne, color: null }, [])).toEqual({ next: "color" });
+    expect(glassForLabel({ ...champagne, color: "weiss" }, [])).toEqual({ next: "ask", color: "weiss" });
+    expect(findGlasses("Champagner")).toEqual([]);
+    expect(findGlasses("Louis Roederer Brut Champagne")).toEqual([]);
+  });
+
+  it("ausser Rosé steht dabei", () => {
+    expect(glassWithoutColor({ ...champagne, name: "Brut Rosé" })?.match).toBe("Rosé Champagne");
+    expect(findGlasses("Champagner Rosé")).toMatchObject([{ glass: "pinot_noir", match: "Rosé Champagne" }]);
+    expect(findGlasses("Blanc de Noirs")).toMatchObject([{ glass: "pinot_noir", match: "Blanc de Noirs" }]);
+  });
+});

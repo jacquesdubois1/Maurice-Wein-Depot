@@ -3,7 +3,7 @@
 // nichts geglaubt) und wie sie ins Formular kommt. Läuft auf dem Server und im Browser.
 
 import { readTaste, tasteText } from "@/lib/taste";
-import { normalizeTerm, type WineColor } from "@/lib/glasses";
+import { namesChampagne, namesRose, normalizeTerm, type WineColor } from "@/lib/glasses";
 import {
   AI_FIELDS,
   INFO_FIELDS,
@@ -145,6 +145,12 @@ function readWine(raw: unknown, currentYear: number, withInfo: boolean): Scanned
   const vintage = year(input.vintage, 1800, currentYear + 1);
   const color = typeof input.color === "string" ? (COLOR_WORDS[normalizeTerm(input.color)] ?? null) : null;
 
+  // Champagner ist immer Schaumwein und nie rot. Einen Rosé erkennt man am Namen: Auf den
+  // meisten Etiketten steht die Farbe sonst nicht.
+  const label = [input.name, input.appellation, input.region].filter((part) => typeof part === "string").join(" · ");
+  const champagne = namesChampagne(label);
+  const champagneColor = color === "rose" || namesRose(label) ? "rose" : "weiss";
+
   const wine: ScannedWine = {
     producer: line(input.producer, LIMITS.producer),
     name: line(input.name, LIMITS.name),
@@ -153,8 +159,8 @@ function readWine(raw: unknown, currentYear: number, withInfo: boolean): Scanned
     region: line(input.region, LIMITS.region),
     appellation: line(input.appellation, LIMITS.appellation),
     grapes: list(input.grapes, MAX_GRAPES, LIMITS.grape),
-    color,
-    sparkling: flag(input.sparkling),
+    color: champagne ? champagneColor : color,
+    sparkling: champagne || flag(input.sparkling),
     sweet: flag(input.sweet),
     oaked: flag(input.oaked),
     info: withInfo ? readInfo(input.info, vintage) : null,

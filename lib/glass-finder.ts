@@ -9,11 +9,15 @@ import {
   RIEDEL_LIST,
   findRule,
   matchRiedelList,
+  namesRose,
+  namesSparkling,
   normalizeTerm,
   recommendGlass,
+  ruleCounts,
   type GlassKey,
   type GlassRecommendation,
   type GlassRule,
+  type ListMatch,
   type WineColor,
   type WineForGlass,
 } from "@/lib/glasses";
@@ -27,6 +31,12 @@ const STYLES: readonly Pick<WineForGlass, "sparkling" | "sweet" | "oaked">[] = [
   { sparkling: true, sweet: false, oaked: false },
   { sparkling: false, sweet: true, oaked: false },
 ];
+
+/**
+ * Bei Champagner nennt Riedel nur den Rosé. Ist die Farbe nicht bekannt, zählt dieser Eintrag
+ * nur, wenn «Rosé» auch dasteht: Sonst bekäme jeder weisse Champagner das Pinot-Noir-Glas.
+ */
+const guessedRose = (match: ListMatch, text: string) => match.entry.label === "Rosé Champagne" && !namesRose(text);
 
 /** Ein Treffer im Glas-Finder. */
 export type FinderHit = {
@@ -70,12 +80,13 @@ export function hitLine(hit: FinderHit): string {
 
 /**
  * Die gemerkte Antwort der KI für genau diesen Suchtext und diese Farbe – oder `null`.
- * Der Glas-Finder fragt nur nach stillen, trockenen Weinen: Mehr weiss er vom Text nicht.
+ * Der Glas-Finder fragt nur nach trockenen Weinen; Schaumwein erkennt er am Namen.
  */
 export function rememberedAnswer(query: string, color: WineColor, rules: readonly GlassRule[]): FinderHit | null {
   const key = normalizeTerm(query);
   const rule = rules.find(
-    (candidate) => normalizeTerm(candidate.key) === key && candidate.color === color && !candidate.sparkling && !candidate.sweet,
+    (candidate) => normalizeTerm(candidate.key) === key && candidate.color === color &&
+      candidate.sparkling === namesSparkling(query) && !candidate.sweet && ruleCounts(candidate),
   );
   if (!rule) return null;
   return {
@@ -107,7 +118,7 @@ export function findGlasses(query: string, rules: readonly GlassRule[] = []): Fi
 
   const ruleHits = (source: GlassRule["source"]) => {
     for (const rule of rules) {
-      if (rule.source !== source || normalizeTerm(rule.key) !== key) continue;
+      if (rule.source !== source || normalizeTerm(rule.key) !== key || !ruleCounts(rule)) continue;
       add({
         glass: rule.glass,
         source: source === "manuell" ? "eigene_regel" : "ki",
@@ -123,7 +134,7 @@ export function findGlasses(query: string, rules: readonly GlassRule[] = []): Fi
     for (const color of COLORS) {
       for (const style of STYLES) {
         const match = matchRiedelList({ name: query, color, country, ...style });
-        if (!match || match.via === "fallback") continue;
+        if (!match || match.via === "fallback" || guessedRose(match, query)) continue;
         add({ glass: match.entry.glass, source: "riedel_liste", match: match.entry.label, color: null, reason: null });
       }
     }
@@ -151,7 +162,7 @@ export function glassWithoutColor(
     const candidate = { ...wine, color };
     const listed = matchRiedelList(candidate);
     if (listed) {
-      if (listed.via !== "fallback") {
+      if (listed.via !== "fallback" && !guessedRose(listed, wine.name ?? "")) {
         found.push({ glass: listed.entry.glass, source: "riedel_liste", match: listed.entry.label, reason: null });
       }
       continue;

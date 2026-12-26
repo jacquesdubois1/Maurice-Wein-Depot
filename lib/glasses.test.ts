@@ -964,6 +964,20 @@ describe("matchRiedelList – Schaumwein", () => {
     expect(matchRiedelList({ appellation: "Coteaux Champenois", region: "Champagne", color: "rot" })).toBeNull();
   });
 
+  it("übergeht gemerkte Antworten der KI zu Schaumwein, eigene Regeln nicht", () => {
+    const wine: WineForGlass = { appellation: "Champagne", grapes: ["Pinot Noir"], color: "weiss", sparkling: true };
+    const learned: GlassRule = {
+      key_type: "grape", key: "pinot noir", label: "Pinot Noir", color: "weiss", sparkling: true, sweet: false,
+      glass: "pinot_noir", source: "ki", matched_entry: "Rosé Champagne", reason: null,
+    };
+    expect(recommendGlass(wine, [learned])).toMatchObject({ glass: "chardonnay", source: "standard" });
+    expect(recommendGlass(wine, [{ ...learned, glass: "riesling", source: "manuell" }])).toMatchObject({ glass: "riesling", source: "eigene_regel" });
+    // Weisser Stillwein: Ein gemerktes Rotweinglas zählt auch nicht.
+    const heida = { ...learned, key: "heida", label: "Heida", sparkling: false };
+    expect(recommendGlass({ grapes: ["Heida"], color: "weiss" }, [heida]).source).toBe("standard");
+    expect(recommendGlass({ grapes: ["Heida"], color: "weiss" }, [{ ...heida, glass: "riesling" }]).source).toBe("ki");
+  });
+
   it("nimmt den generischen Rosé nicht für Schaumwein", () => {
     const wine: WineForGlass = { name: "Rosé Brut", color: "rose" };
     expect(matchRiedelList(wine)).toMatchObject({ entry: { label: "Rosé" }, via: "fallback" });

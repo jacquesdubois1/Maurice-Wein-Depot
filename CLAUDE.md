@@ -426,6 +426,16 @@ Entscheide, die über den Wortlaut der SPEC hinausgehen (21.12.2026, dem Auftrag
 - Jede Suche zählt zum Tageslimit: Ein Scan braucht damit zwei Abfragen, bei solchen Weinen drei.
   Mit echtem Gemini noch nicht geprüft.
 
+**Champagner und anderer Schaumwein** (Rückmeldung vom 26.12.2026: Es kam immer das Rotweinglas):
+
+- Riedel nennt nur «Rosé Champagne» und «Blanc de Noirs», beide mit dem Pinot-Noir-Glas. Das gilt weiter. Jeder
+  andere weisse oder rosé Schaumwein bekommt das Riesling- oder das Chardonnay-Glas, je nach Stil
+  (`glassChoices`; Frage, Schema und Prüfung der Antwort). Stiller Weisswein von der KI nie ein Rotweinglas.
+- Ohne erkannte Farbe zählt «Rosé Champagne» nur, wenn «Rosé» dasteht (`guessedRose`). Ein gescannter
+  Champagner ist immer Schaumwein und weiss, ausser er ist ein Rosé (`readWine`).
+- Antworten der KI zu Schaumwein werden nicht gemerkt, und ältere zählen nicht mehr (`ruleCounts`): Es kommt
+  auf das Haus an, nicht auf die Rebsorte. Eigene Regeln zählen weiter.
+
 **Ohne Farbe** (Phase 5/6, `lib/glass-finder.ts`): Auf der Merkliste darf die Farbe fehlen, und der
 Glas-Finder bekommt nur freien Text. Dann wird dieselbe Logik für jede Farbe (und jede Art Wein)
 einmal gefragt; Treffer über den Auffang-Eintrag «Rosé» (`fallback`) zählen nicht. Merkliste

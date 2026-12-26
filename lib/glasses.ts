@@ -669,6 +669,47 @@ export function alignRule<T extends GlassRule>(rule: T): T {
   return entry && entry.glass !== rule.glass ? { ...rule, glass: entry.glass } : rule;
 }
 
+/** Steht im Text, dass es ein Rosé ist? */
+export function namesRose(text: string): boolean {
+  return /\b(rose|rosado|rosato)\b/.test(normalizeTerm(text));
+}
+
+/**
+ * Ist es Champagner? Der ist immer Schaumwein und nie rot. «Coteaux Champenois» heissen die
+ * stillen Weine der Gegend.
+ */
+export function namesChampagne(text: string): boolean {
+  const term = normalizeTerm(text);
+  return /\bchampagn(e|er)\b/.test(term) && !/\bchampenois\b/.test(term);
+}
+
+/** Verrät der Text einen Schaumwein? Für den Glas-Finder, der nur einen Namen kennt. */
+export function namesSparkling(text: string): boolean {
+  return (
+    namesChampagne(text) ||
+    /\b(cremant|prosecco|cava|sekt|franciacorta|spumante|schaumwein|sparkling|mousseux)\b/.test(normalizeTerm(text))
+  );
+}
+
+/**
+ * Welche Gläser die KI für einen Wein wählen darf, der nicht auf der Liste steht. Ein weisser
+ * Wein bekommt nie ein Rotweinglas, ein weisser oder rosé Schaumwein immer das Riesling-
+ * oder das Chardonnay-Glas (Rückmeldung vom 26.12.2026: «je nach Champagner»). Was Riedel
+ * selbst nennt – Rosé Champagne und Blanc de Noirs im Pinot-Noir-Glas – bleibt davon unberührt.
+ */
+export function glassChoices(wine: Pick<WineForGlass, "color" | "sparkling">): readonly GlassKey[] {
+  if (wine.color === "rot") return GLASS_KEYS;
+  return wine.sparkling ? ["riesling", "chardonnay"] : ["sauvignon_blanc", "riesling", "chardonnay"];
+}
+
+/**
+ * Zählt eine Regel noch? Eine eigene immer. Eine gemerkte Antwort der KI nur mit einem
+ * erlaubten Glas und nie für Schaumwein: Dort entscheidet der Stil des Hauses, nicht die Rebsorte.
+ */
+export function ruleCounts(rule: Pick<GlassRule, "source" | "color" | "sparkling" | "glass">): boolean {
+  return rule.source === "manuell" || (!rule.sparkling && glassChoices(rule).includes(rule.glass));
+}
+
 /** Der Eintrag der Liste, der einer Regel vorgeht. `null`: Die Regel füllt eine Lücke und zählt. */
 export function listedInstead(rule: GlassRule): GlassEntry | null {
   const wine: WineForGlass = { color: rule.color, sparkling: rule.sparkling, sweet: rule.sweet };
@@ -702,6 +743,7 @@ export function findRule(
     const rule = rules.find(
       (candidate) =>
         candidate.source === source &&
+        ruleCounts(candidate) &&
         candidate.key_type === keyType &&
         normalizeTerm(candidate.key) === key &&
         candidate.color === wine.color &&

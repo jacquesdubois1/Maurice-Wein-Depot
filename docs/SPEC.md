@@ -187,7 +187,7 @@ In `lib/glasses.ts` jeden Eintrag als Objekt ablegen, nicht als nackten String:
    - Der generische Eintrag "Rosé" greift für jeden Rosé ohne genaueren Treffer.
 2. **Eigene Regel** (`glass_rules`, `source = manuell`) für Hauptrebsorte, Appellation oder Region. Nur für Weine, die nicht auf der Liste stehen.
 3. **Gemerkte KI-Regel** (`glass_rules`, `source = ki`).
-4. **KI-Abfrage** (Text, kein Bild): Weindaten und die komplette Liste mitgeben. Antwort strikt als JSON `{ glass, matched_entry, reason }`, nur die 6 Keys erlaubt, `reason` ein kurzer deutscher Satz. Ergebnis als KI-Regel für Appellation bzw. Hauptrebsorte speichern, damit dieselbe Sorte immer dasselbe Glas bekommt.
+4. **KI-Abfrage** (Text, kein Bild): Weindaten und die komplette Liste mitgeben. Antwort strikt als JSON `{ glass, matched_entry, reason }`, nur die 6 Keys erlaubt, `reason` ein kurzer deutscher Satz. Ergebnis als KI-Regel für Appellation bzw. Hauptrebsorte speichern, damit dieselbe Sorte immer dasselbe Glas bekommt. Weisser Schaumwein (ohne Blanc de Noirs) und Rosé-Schaumwein ohne Rosé Champagne: nur `riesling` oder `chardonnay` je nach Stil, die Antwort wird nicht gemerkt (Rückmeldung vom 26.12.2026).
 5. **Standard** ohne KI (Fehler, Limit): rot → `cabernet_merlot`; weiss → `sauvignon_blanc`, mit `oaked` → `chardonnay`; rosé → `riesling`; Schaumwein → `chardonnay`.
 
 ### Ehrliche Anzeige

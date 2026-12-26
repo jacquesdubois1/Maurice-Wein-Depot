@@ -2,7 +2,6 @@ import "server-only";
 
 import {
   GLASS_INSTRUCTIONS,
-  GLASS_SCHEMA,
   GLASS_WEB_INSTRUCTIONS,
   INFO_INSTRUCTIONS,
   INFO_SCHEMA,
@@ -12,10 +11,12 @@ import {
   SEARCH_INSTRUCTIONS,
   describeWine,
   glassQuestion,
+  glassSchema,
   searchQuestion,
   type InfoFacts,
   type WineFacts,
 } from "@/lib/ai-prompts";
+import { glassChoices } from "@/lib/glasses";
 import { readGlassAnswer, readWebGlass, type GlassAnswer, type WebGlass } from "@/lib/glass-ai";
 import { MARKET_INSTRUCTIONS, marketQuestion, readMarket, type Market, type MarketFacts, type WebAnswer } from "@/lib/market";
 import { readInfo, readScan, readSearch, type AiFailure, type ScannedInfo, type ScannedWine } from "@/lib/scan";
@@ -161,12 +162,12 @@ export async function chooseGlass(wine: WineFacts): Promise<AiResult<GlassAnswer
   const result = await ask({
     instructions: GLASS_INSTRUCTIONS,
     text: glassQuestion(wine),
-    schema: GLASS_SCHEMA,
+    schema: glassSchema(wine),
     timeoutMs: GLASS_TIMEOUT_MS,
     maxOutputTokens: 1500,
   });
   if (!result.ok) return result;
-  const answer = readGlassAnswer(result.value);
+  const answer = readGlassAnswer(result.value, glassChoices(wine));
   return answer ? { ok: true, value: answer } : { ok: false, reason: "failed" };
 }
 
@@ -178,12 +179,12 @@ export async function searchGlass(wine: WineFacts, signal?: AbortSignal): Promis
   const result = await ask({
     instructions: GLASS_WEB_INSTRUCTIONS,
     text: glassQuestion(wine),
-    schema: GLASS_SCHEMA,
+    schema: glassSchema(wine),
     webSearch: true,
     timeoutMs: GLASS_WEB_TIMEOUT_MS,
     maxOutputTokens: 3000,
     signal,
   });
   if (!result.ok) return result;
-  return { ok: true, value: readWebGlass(result.value as WebAnswer) };
+  return { ok: true, value: readWebGlass(result.value as WebAnswer, glassChoices(wine)) };
 }

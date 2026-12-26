@@ -1126,6 +1126,32 @@ console.log("— Glas aus dem Internet nach dem Scan —");
   check("… und beim Speichern wählt die KI ohne Internet", wine?.glass_source === "ki" && Boolean(wine.glass_reason) && (await ai.calls("glass")) === 1, JSON.stringify(wine));
   expectFailures = false;
 
+  // Champagner: Die KI erkennt die Farbe nicht und nennt zuerst den Rosé Champagne (Pinot-Noir-Glas).
+  const champagne = { ...gamaret, producer: "Maison Probe", name: "Brut Réserve", vintage: null, country: "Frankreich", region: "Champagne", appellation: "Champagne", grapes: ["Pinot Noir", "Chardonnay"], color: "unbekannt" };
+  const rose = { glass: "pinot_noir", matched_entry: "Rosé Champagne", reason: "Champagner." };
+  await ai.reset();
+  await ai.mode({ answers: { scan: { wines: [champagne] }, glassWeb: rose, glass: rose } });
+  await openStart();
+  await takePhoto(barolo);
+  await formReady();
+  check("Champagner: weiss und Schaumwein, auch wenn die KI die Farbe nicht erkennt", (await choice("Weiss").locator("input").isChecked()) && (await seen(page.getByLabel("Schaumwein")).isChecked()));
+  check("Champagner: ein Rotweinglas der KI zählt nicht", (await shows(words("Nicht auf Riedels Liste. Beim Speichern sucht die App das ähnlichste Glas."), 15)) && (await seen(page.getByRole("heading", { name: "Glas", exact: true })).isVisible()) && (await glassCard.getByText("Chardonnay", { exact: true }).isVisible()));
+  const asked = (await ai.all()).find((entry) => entry.kind === "glassWeb");
+  check("… zur Wahl stehen nur Riesling und Chardonnay", /Zum Schaumwein/.test(asked.text) && !/pinot_noir|syrah_shiraz|cabernet_merlot/.test(asked.text));
+  await save();
+  wine = await wineNamed("Brut Réserve");
+  check("… auch nicht beim Speichern: Chardonnay-Glas", wine?.glass === "chardonnay" && wine.glass_source === "standard", JSON.stringify([wine?.glass, wine?.glass_source]));
+
+  await ai.mode({ answers: { scan: { wines: [{ ...champagne, name: "Blanc de Blancs" }] }, glassWeb: { glass: "riesling", matched_entry: "Riesling", reason: "Schlank und frisch." } } });
+  await openStart();
+  await takePhoto(barolo);
+  await formReady();
+  check("Frischer Champagner: das Riesling-Glas", await shows(glassCard.getByText("Nicht auf Riedels Liste. Am ähnlichsten: Riesling"), 15));
+  await checkRules(page, "Formular mit Champagner");
+  await glassCard.scrollIntoViewIfNeeded();
+  await shot("p4-19-champagner");
+  await cancelForm();
+
   const searches = await ai.calls("glassWeb");
   const anonymous = await fetch(`${BASE}/api/glass`, { method: "POST", body: JSON.stringify({ wine: gamaret, color: "rot" }) });
   check("Ohne Anmeldung keine Suche nach dem Glas", (anonymous.status !== 200 || !(anonymous.headers.get("content-type") ?? "").includes("json")) && (await ai.calls("glassWeb")) === searches, String(anonymous.status));

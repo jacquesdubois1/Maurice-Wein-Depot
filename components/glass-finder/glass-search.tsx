@@ -14,7 +14,7 @@ import { GlassName } from "@/components/wine/glass-name";
 
 import { GlassAnswer } from "./glass-answer";
 import { MIN_QUERY, cleanQuery, findGlasses, hitLine, type FinderHit } from "@/lib/glass-finder";
-import { normalizeTerm, standardGlass, type GlassKey, type GlassRule, type WineColor } from "@/lib/glasses";
+import { namesChampagne, namesSparkling, normalizeTerm, standardGlass, type GlassKey, type GlassRule, type WineColor } from "@/lib/glasses";
 import type { AiFailure } from "@/lib/scan";
 
 export const COLORS: readonly { value: WineColor; label: string }[] = [
@@ -52,6 +52,7 @@ export function GlassSearch({ rules }: { rules: GlassRule[] }) {
   const key = normalizeTerm(query);
   const searching = key.length >= MIN_QUERY;
   const hits = useMemo(() => (searching ? findGlasses(query, rules) : []), [searching, query, rules]);
+  const champagne = namesChampagne(query);
   /** Steht der Wein auf Riedels Liste oder in einer eigenen Regel, braucht es die KI nicht. */
   const settled = hits.some((hit) => hit.source !== "ki");
   const answer = asked && asked.key === key && asked.color === color ? asked.result : null;
@@ -69,7 +70,7 @@ export function GlassSearch({ rules }: { rules: GlassRule[] }) {
       return;
     }
     if (!navigator.onLine) {
-      setAsked({ key, color, result: { ok: false, reason: "unreachable", glass: offlineGlass(color) } });
+      setAsked({ key, color, result: { ok: false, reason: "unreachable", glass: offlineGlass(color, query) } });
       return;
     }
     startTransition(async () => {
@@ -78,7 +79,7 @@ export function GlassSearch({ rules }: { rules: GlassRule[] }) {
         result = await findSimilarGlass({ query, color });
       } catch (thrown) {
         unstable_rethrow(thrown);
-        result = { ok: false, reason: "unreachable", glass: offlineGlass(color) };
+        result = { ok: false, reason: "unreachable", glass: offlineGlass(color, query) };
       }
       startTransition(() => setAsked({ key, color, result }));
     });
@@ -119,11 +120,13 @@ export function GlassSearch({ rules }: { rules: GlassRule[] }) {
 
         {searching && !settled ? (
           <Card>
-            <CardTitle>{hits.length > 0 ? "Andere Farbe" : "Nicht auf Riedels Liste"}</CardTitle>
+            <CardTitle>{hits.length > 0 ? "Andere Farbe" : champagne ? "Es kommt auf die Farbe an" : "Nicht auf Riedels Liste"}</CardTitle>
             <p>
               {hits.length > 0
                 ? "Für eine andere Farbe kannst du das ähnlichste Glas suchen lassen."
-                : `«${query}» steht nicht auf Riedels Liste. Die KI kann das ähnlichste Glas suchen.`}
+                : champagne
+                  ? "Riedel nennt nur ein Glas für Rosé Champagne. Für weissen kann die KI das ähnlichste Glas suchen."
+                  : `«${query}» steht nicht auf Riedels Liste. Die KI kann das ähnlichste Glas suchen.`}
             </p>
             <div className="mt-4 space-y-4">
               <ChoiceGroup
@@ -176,7 +179,7 @@ export function GlassSearch({ rules }: { rules: GlassRule[] }) {
 }
 
 /** Ohne Verbindung gilt derselbe Standard wie auf dem Server (SPEC §7). */
-const offlineGlass = (color: WineColor): GlassKey => standardGlass({ color });
+const offlineGlass = (color: WineColor, query: string): GlassKey => standardGlass({ color, sparkling: namesSparkling(query) });
 
 function GlassLine({ glass }: { glass: GlassKey }) {
   return (

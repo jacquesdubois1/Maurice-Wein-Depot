@@ -8,7 +8,7 @@ import { ServiceUnreachableError, requireUser } from "@/lib/auth";
 import { MIN_QUERY, cleanQuery, rememberedAnswer, type FinderHit } from "@/lib/glass-finder";
 import { aiRule, readLabelWine } from "@/lib/glass-ai";
 import { syncGlasses } from "@/lib/glass-sync";
-import { normalizeTerm, recommendGlass, standardGlass, type GlassRecommendation, type GlassKey, type GlassRule, type WineColor } from "@/lib/glasses";
+import { matchRiedelList, namesSparkling, normalizeTerm, recommendGlass, standardGlass, type GlassRecommendation, type GlassKey, type GlassRule, type WineColor } from "@/lib/glasses";
 import { zurichYear } from "@/lib/drinking";
 import type { AiFailure } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
@@ -30,7 +30,7 @@ const COLORS: readonly WineColor[] = ["rot", "weiss", "rose"];
  */
 export async function findSimilarGlass(input: { query: string; color: string }): Promise<SimilarGlassResult> {
   const color = COLORS.find((candidate) => candidate === input?.color) ?? "rot";
-  const fallback = standardGlass({ name: "", color });
+  let fallback = standardGlass({ color });
   let stored = false;
   let hit: FinderHit;
   try {
@@ -39,18 +39,29 @@ export async function findSimilarGlass(input: { query: string; color: string }):
     const key = normalizeTerm(query);
     if (key.length < MIN_QUERY) return { ok: false, reason: "failed", glass: fallback };
 
+    const sparkling = namesSparkling(query);
+    fallback = standardGlass({ color, sparkling });
+    // Mit der Farbe steht der Wein vielleicht doch auf der Liste («Champagner», rosé).
+    const listed = matchRiedelList({ name: query, color, sparkling });
+    if (listed && listed.via !== "fallback") {
+      return {
+        ok: true,
+        hit: { glass: listed.entry.glass, source: "riedel_liste", match: listed.entry.label, color, reason: null },
+      };
+    }
+
     const rules = await getGlassRules();
     const known = rememberedAnswer(query, color, rules);
     if (known) return { ok: true, hit: known };
 
-    const answer = await chooseGlass({ name: query, color, sparkling: false, sweet: false });
+    const answer = await chooseGlass({ name: query, color, sparkling, sweet: false });
     if (!answer.ok) return { ok: false, reason: answer.reason, glass: fallback };
     hit = { glass: answer.value.glass, source: "ki", match: answer.value.matchedEntry, color, reason: answer.value.reason };
 
     // Gemerkt wird unter dem Suchtext, wie die Antwort für eine Hauptrebsorte: Ein Wein
     // mit dieser Rebsorte bekommt beim Erfassen dasselbe Glas, ohne neue Frage an die KI.
-    // Nennt die KI keinen Eintrag von Riedels Liste, wird nichts gemerkt.
-    if (!hit.match) return { ok: true, hit };
+    // Nennt die KI keinen Eintrag von Riedels Liste, wird nichts gemerkt, bei Schaumwein auch nicht.
+    if (!hit.match || sparkling) return { ok: true, hit };
     const rule: GlassRule = {
       key_type: "grape",
       key,

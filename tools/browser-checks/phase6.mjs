@@ -285,6 +285,18 @@ await shot("p6-02-glas-finder-treffer");
 await field("Welcher Wein?").fill("Château Lynch-Bages Pauillac 2015");
 check("Ein ganzer Name: Die Appellation darin entscheidet", await shows(words("Laut Riedel: passt zu Pauillac")));
 
+await field("Welcher Wein?").fill("Champagner");
+check("«Champagner»: Es kommt auf die Farbe an, kein Rotweinglas für alle", (await shows(card("Es kommt auf die Farbe an"))) && (await seen(page.getByRole("img", { name: "Glas Pinot Noir", exact: true })).count()) === 0);
+await checkRules(page, "Glas-Finder mit Champagner");
+await shot("p6-20-champagner");
+await choice("Rosé").click();
+await button("Ähnlichstes Glas suchen").click();
+check("… Rosé: laut Riedel, ohne KI", (await shows(words("Laut Riedel: passt zu Rosé Champagne"))) && (await ai.log()).length === 0);
+// Die gewählte Farbe bliebe sonst für die nächsten Schritte stehen.
+await page.goto(`${BASE}/glas-finder`);
+await button("Wein eintippen").click();
+await field("Welcher Wein?").waitFor();
+
 await field("Welcher Wein?").fill("Bordeaux");
 check("«Bordeaux»: Es kommt auf den Wein an – rot und weiss",
   (await shows(card("Es kommt auf den Wein an"))) && (await card("Es kommt auf den Wein an").getByRole("listitem").count()) >= 2,

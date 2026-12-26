@@ -416,3 +416,24 @@ describe("Meldungen zur Wein-Info", () => {
     }
   });
 });
+
+describe("Champagner vom Etikett", () => {
+  const read = (fields: Record<string, unknown>) => readScan({ wines: [{ name: "Brut Réserve", ...fields }] }, NOW)[0];
+
+  it("ist weiss und Schaumwein, auch wenn die KI die Farbe nicht erkennt oder rot nennt", () => {
+    for (const color of ["unbekannt", "rot", "weiss"]) {
+      expect(read({ appellation: "Champagne", color, sparkling: null })).toMatchObject({ color: "weiss", sparkling: true });
+    }
+    expect(read({ region: "Champagne", color: "unbekannt" })).toMatchObject({ color: "weiss", sparkling: true });
+  });
+
+  it("ist rosé, wenn es dasteht oder die KI es sagt", () => {
+    expect(read({ name: "Brut Rosé", appellation: "Champagne", color: "unbekannt" }).color).toBe("rose");
+    expect(read({ appellation: "Champagne", color: "rose" }).color).toBe("rose");
+  });
+
+  it("gilt nicht für andere Weine", () => {
+    expect(read({ appellation: "Coteaux Champenois", region: "Champagne", color: "rot", sparkling: false })).toMatchObject({ color: "rot", sparkling: false });
+    expect(read({ appellation: "Prosecco", color: "unbekannt" }).color).toBeNull();
+  });
+});

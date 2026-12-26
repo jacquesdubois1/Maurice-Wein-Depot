@@ -10,7 +10,7 @@ import {
   sameGlassInput,
   savedAiGlass,
 } from "@/lib/glass-ai";
-import { describeGlassSource, findRule, recommendGlass, type WineForGlass } from "@/lib/glasses";
+import { describeGlassSource, findRule, glassChoices, recommendGlass, type WineForGlass } from "@/lib/glasses";
 
 const cornalin: WineForGlass = {
   name: "Cornalin",
@@ -62,6 +62,21 @@ describe("Antwort der KI zum Glas", () => {
       matchedEntry: null,
       reason: null,
     });
+  });
+
+  it("nimmt für Champagner kein Rotweinglas an", () => {
+    const choices = glassChoices({ color: "weiss", sparkling: true });
+    for (const matched of ["Rosé Champagne", "Champagne", "Blanc de Noirs", "Pinot Noir"]) {
+      expect(readGlassAnswer({ glass: "pinot_noir", matched_entry: matched, reason: "Passt." }, choices)).toBeNull();
+      expect(readGlassAnswer({ glass: "riesling", matched_entry: matched, reason: "" }, choices)).toMatchObject({ glass: "riesling", matchedEntry: null });
+    }
+    expect(readGlassAnswer({ glass: "riesling", matched_entry: "Riesling", reason: "" }, choices)).toMatchObject({ glass: "riesling", matchedEntry: "Riesling" });
+  });
+
+  it("merkt sich zu Schaumwein nichts: Es kommt auf das Haus an", () => {
+    const answer = { glass: "riesling", matchedEntry: "Riesling", reason: null } as const;
+    expect(aiRule({ grapes: ["Chardonnay"], color: "weiss", sparkling: true }, answer)).toBeNull();
+    expect(aiRule({ grapes: ["Heida"], color: "weiss" }, answer)).not.toBeNull();
   });
 
   it("kürzt eine ausufernde Begründung", () => {

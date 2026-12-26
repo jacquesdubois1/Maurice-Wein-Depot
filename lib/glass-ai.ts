@@ -29,13 +29,16 @@ const MAX_REASON = 300;
  * nicht. Der genannte Eintrag zählt nur, wenn es ihn auf Riedels Liste wirklich gibt –
  * angezeigt wird dann der Wortlaut der Liste, nicht der der KI. Und dann gilt auch das
  * Glas, das Riedel für diesen Eintrag nennt, selbst wenn die KI ein anderes angibt.
+ * `choices`: die Gläser, die für diesen Wein in Frage kommen (`glassChoices`).
  */
-export function readGlassAnswer(raw: unknown): GlassAnswer | null {
+export function readGlassAnswer(raw: unknown, choices: readonly GlassKey[] = GLASS_KEYS): GlassAnswer | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { glass, matched_entry: matched, reason } = raw as Record<string, unknown>;
   if (!GLASS_KEYS.includes(glass as GlassKey)) return null;
 
-  const entry = typeof matched === "string" ? entryByName(matched) : null;
+  const named = typeof matched === "string" ? entryByName(matched) : null;
+  const entry = named && choices.includes(named.glass) ? named : null;
+  if (!entry && !choices.includes(glass as GlassKey)) return null;
   const sentence = typeof reason === "string" ? reason.replace(/\s+/g, " ").trim().slice(0, MAX_REASON) : "";
 
   return {
@@ -60,8 +63,8 @@ export type WebGlass = {
 };
 
 /** Wie `readGlassAnswer`. Ohne einen Eintrag von Riedels Liste zählt die Antwort nicht. */
-export function readWebGlass(answer: WebAnswer): WebGlass | null {
-  const read = readGlassAnswer(answer.data);
+export function readWebGlass(answer: WebAnswer, choices: readonly GlassKey[] = GLASS_KEYS): WebGlass | null {
+  const read = readGlassAnswer(answer.data, choices);
   if (!read?.matchedEntry) return null;
   return {
     glass: read.glass,
@@ -139,10 +142,11 @@ export function aiRuleTarget(wine: WineForGlass): RuleTarget | null {
 
 /**
  * Die Regel, unter der die Antwort der KI gemerkt wird – oder `null`, wenn es nichts zu
- * merken gibt. Eine Antwort ohne Eintrag von Riedels Liste gilt nur für diesen einen Wein.
+ * merken gibt. Eine Antwort ohne Eintrag von Riedels Liste gilt nur für diesen einen Wein,
+ * ebenso jede Antwort zu einem Schaumwein (`ruleCounts`).
  */
 export function aiRule(wine: WineForGlass, answer: GlassAnswer): GlassRule | null {
-  const target = answer.matchedEntry ? aiRuleTarget(wine) : null;
+  const target = answer.matchedEntry && !wine.sparkling ? aiRuleTarget(wine) : null;
   if (!target) return null;
   return {
     ...target,

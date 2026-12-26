@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { deleteGlassRule, type SettingsResult } from "@/app/(app)/einstellungen/actions";
 import { Confirm } from "@/components/ui/confirm";
 import { Notice } from "@/components/ui/notice";
-import { GLASS_SHORT_NAMES, listedInstead } from "@/lib/glasses";
+import { GLASS_SHORT_NAMES, listedInstead, ruleCounts } from "@/lib/glasses";
 import { LOCATION_MESSAGES } from "@/lib/location-names";
 import type { GlassRuleRow } from "@/lib/settings";
 
@@ -65,6 +65,7 @@ export function GlassRules({ rules }: { rules: GlassRuleRow[] }) {
       <ul className="divide-y divide-line">
         {rules.map((rule) => {
           const listed = listedInstead(rule);
+          const idle = listed !== null || !ruleCounts(rule);
           return (
             <li key={rule.id} className="space-y-3 py-4 first:pt-1 last:pb-0">
               <div>
@@ -73,13 +74,17 @@ export function GlassRules({ rules }: { rules: GlassRuleRow[] }) {
                   {scope(rule)} → {GLASS_SHORT_NAMES[rule.glass]}
                 </p>
                 <p className="text-ink-muted">{rule.source === "ki" ? "Von der KI gemerkt" : "Deine Wahl"}</p>
-                {listed ? <p className="mt-1">Zählt nicht mehr. Laut Riedel: {GLASS_SHORT_NAMES[listed.glass]}</p> : null}
+                {idle ? (
+                  <p className="mt-1">
+                    Zählt nicht mehr. {listed ? `Laut Riedel: ${GLASS_SHORT_NAMES[listed.glass]}` : "Das Glas wird für jeden Wein neu gesucht"}
+                  </p>
+                ) : null}
               </div>
               <Confirm
                 label="Regel löschen"
                 variant="secondary"
                 question={
-                  listed
+                  idle
                     ? `Die Regel für «${rule.label}» löschen? Deine gespeicherten Weine behalten ihr Glas.`
                     : `Die Regel für «${rule.label}» löschen? Die betroffenen Weine bekommen wieder die übliche Empfehlung.`
                 }
